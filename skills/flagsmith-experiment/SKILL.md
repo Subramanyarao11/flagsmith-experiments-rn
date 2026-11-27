@@ -61,7 +61,7 @@ Show the diff and wait for a yes. For React Native, mention `@subramanyarao11/fl
 
 ## 6. Doctor
 
-`sh <skill-dir>/scripts/doctor.sh <flag> --refresh [--app <dir>]` (read only). It checks the server (status, variant keys, events, exposures, exact event names, sample ratio) and scans the app's code (enableEvents, identify with a stable ID, the event names in `trackEvent`, and the React Native in-memory event buffer). It prints only problems, then `SUMMARY`. Relay each `FAIL`/`WARN` with its fix, and get a yes before any change. A refresh is allowed about once per 5 minutes.
+`sh <skill-dir>/scripts/doctor.sh <flag> --refresh [--app <dir>]` (read only). It checks the server (status, variant keys, events, exposures, exact event names, sample ratio) and scans the app's code (enableEvents, a stable ID in `identify` or `init({ identity })`, the event names sent, and the React Native in-memory event buffer). With no flag yet, `doctor.sh --app <dir> --event <event>` scans only the code. It prints only problems, then `SUMMARY`. Relay each `FAIL`/`WARN` with its fix, and get a yes before any change. A refresh is allowed about once per 5 minutes.
 
 ## 7. Ship
 

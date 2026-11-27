@@ -1,32 +1,38 @@
 #!/bin/sh
 # Read-only health check of a Flagsmith experiment and the app sending its events.
-# Usage: doctor.sh <feature> [--refresh] [--app DIR]
-#   --refresh  ask Flagsmith to recompute exposures and results first
-#              (allowed about once every 5 minutes; changes no configuration)
-#   --app DIR  the app's source folder to scan (default: current folder)
+# Usage: doctor.sh [<feature>] [--refresh] [--app DIR] [--event NAME]...
+#   --refresh     ask Flagsmith to recompute exposures and results first
+#                 (allowed about once every 5 minutes; changes no configuration)
+#   --app DIR     the app's source folder to scan (default: current folder)
+#   --event NAME  also check that the code sends this event (repeatable)
+# Without <feature>, only the app code is scanned (no server, no credentials).
 # Prints only WARN and FAIL lines, each with its fix, then one SUMMARY line.
 # Exits 1 when a check fails.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-[ $# -ge 1 ] || die "usage: doctor.sh <feature> [--refresh] [--app DIR]"
-feature=$1; shift
-refresh=no app=.
+usage="usage: doctor.sh [<feature>] [--refresh] [--app DIR] [--event NAME]..."
+feature="" refresh=no app=. events=""
+case "${1:-}" in -*|"") ;; *) feature=$1; shift ;; esac
 while [ $# -gt 0 ]; do
   case "$1" in
     --refresh) refresh=yes ;;
-    --app) app=$2; shift ;;
+    --app) [ $# -ge 2 ] || die "$usage"; app=$2; shift ;;
+    --event) [ $# -ge 2 ] || die "$usage"; events="$events$2
+"; shift ;;
     *) die "unknown option $1" ;;
   esac
   shift
 done
-ctx
+[ -n "$feature" ] || [ -n "$events" ] || [ "$app" != . ] || die "$usage"
 
 fails=0 warns=0 passes=0 facts=""
 fail() { line FAIL "$@"; fails=$((fails + 1)); }
 warn() { line WARN "$@"; warns=$((warns + 1)); }
 pass() { passes=$((passes + 1)); [ -z "${1:-}" ] || facts="$facts${facts:+; }$1"; }
 
+if [ -n "$feature" ]; then
+ctx
 fid=$(fs feature get "$feature" --jq .id) || die "flag $feature not found in project $PROJECT_NAME"
 ex=$(experiment_for "$fid")
 [ -n "$ex" ] || die "no experiment on $feature in $ENV_NAME. Set one up first (scripts/apply.sh)"
@@ -71,7 +77,6 @@ else
   fail exposure-events "no \$flag_exposure events" "read the flag with flagsmith.getExperimentFlag('$feature') after identify(), not getValue/hasFeature"
 fi
 
-events=""
 for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
   m=$(fs api "$EB/experiment-metrics/$mid/" --jq '"\(.name)\t\(.definition.event)"') || continue
   mname=$(printf '%s' "$m" | cut -f1) mev=$(printf '%s' "$m" | cut -f2)
@@ -120,6 +125,7 @@ else
     *) warn sample-ratio "${v#WARN }" ;;
   esac
 fi
+fi # server side
 
 # App code (static scan of $app; heuristics, so WARN where unsure) -------------
 src() { # src <grep args>: grep the app's own JS/TS sources
@@ -138,12 +144,14 @@ else
     fail app:enable-events "no enableEvents: true in flagsmith.init, so exposures and trackEvent are not sent" "add it to the existing init (references/instrument.md)"
   fi
 
-  ids=$(src -nE '\.identify\(')
+  # identify(<id>), or init({ identity: <id> }) which the SDK also supports.
+  ids=$( (src -lE '\.identify\('; src -lE '(^|[^A-Za-z0-9_$.])identity[[:space:]]*:' | while read -r f; do
+    grep -q '\.init(' "$f" && printf '%s\n' "$f"; done) | sort -u)
   if [ -z "$ids" ]; then
-    fail app:identify "no identify() call; anonymous users are never enrolled or counted" "call flagsmith.identify(<stable user id>) after sign-in, before the flag is read"
+    fail app:identify "no identify() call or init({ identity }); anonymous users are never enrolled or counted" "call flagsmith.identify(<stable user id>) after sign-in, before the flag is read"
   else
     bad=""
-    for f in $(printf '%s\n' "$ids" | cut -d: -f1 | sort -u); do
+    for f in $ids; do
       if grep -Eq 'Math\.random|randomUUID|uuidv4\(|uuid\(\)|v4\(\)|nanoid\(|Date\.now\(\)' "$f" &&
         ! grep -Eiq 'AsyncStorage|SecureStore|MMKV|getItem|setItem|localStorage|Keychain|storage\.' "$f"; then
         bad="$bad${bad:+, }${f#"$app"/}"
@@ -157,19 +165,36 @@ else
     fi
   fi
 
-  sent=$(src -ohE "trackEvent\([[:space:]]*['\"\`][^'\"\`]+" | sed -E "s/.*['\"\`]//" | sort -u)
+  # Event names sent with trackEvent(<name>), or as { event: <name> } in a file
+  # that posts to the events API (v1/events) directly. <name> is a string
+  # literal or a simple constant (PURCHASE or EVENTS.PURCHASE, defined as
+  # PURCHASE = 'purchase' or PURCHASE: 'purchase').
+  args=$( (src -ohE "trackEvent\([[:space:]]*[^,)[:space:]]+" | sed -E 's/^trackEvent\([[:space:]]*//'
+    for f in $(src -l 'v1/events'); do
+      grep -ohE "(^|[^A-Za-z0-9_\$])event[[:space:]]*:[[:space:]]*[^,}[:space:]]+" "$f" | sed -E 's/.*event[[:space:]]*:[[:space:]]*//'
+    done) | sort -u)
+  sent=$(printf '%s\n' "$args" | grep -E "^['\"\`]" | sed -E "s/^['\"\`]//; s/['\"\`].*//" || true)
+  unresolved=""
+  for id in $(printf '%s\n' "$args" | grep -E '^[A-Za-z_$][A-Za-z0-9_$.]*$' | sed -E 's/.*\.//' | sort -u); do
+    v=$(src -ohE "(^|[^A-Za-z0-9_\$])${id}[[:space:]]*[:=][[:space:]]*['\"\`][^'\"\`]+['\"\`]" |
+      sed -E "s/.*[:=][[:space:]]*['\"\`]//; s/['\"\`]\$//" | sort -u)
+    if [ -n "$v" ]; then sent="$sent
+$v"; else unresolved="$unresolved${unresolved:+,}$id"; fi
+  done
+  sent=$(printf '%s\n' "$sent" | grep -v '^$' | sort -u || true)
   for mev in $events; do
     if printf '%s\n' "$sent" | grep -qxF -- "$mev"; then
       pass
     elif near=$(printf '%s\n' "$sent" | grep -ixF -- "$mev" | head -1) && [ -n "$near" ]; then
-      fail "app:event:$mev" "the code sends trackEvent('$near') but the metric counts \"$mev\"; Flagsmith drops it silently" "rename it to '$mev' in the code"
+      fail "app:event:$mev" "the code sends '$near' but the metric counts \"$mev\"; Flagsmith drops it silently" "rename it to '$mev' in the code"
     else
-      warn "app:event:$mev" "no trackEvent('$mev') in the code (sent: $(printf '%s' "$sent" | paste -sd, - || true))" "add it where the conversion happens, or check by hand if the name is built at runtime"
+      warn "app:event:$mev" "nothing in the code sends '$mev' (sent: $(printf '%s' "$sent" | paste -sd, - || true)${unresolved:+; not resolved: $unresolved})" "add it where the conversion happens, or check by hand if the name is built at runtime"
     fi
   done
 
   if [ "$rn" = yes ]; then
-    if grep -q '@subramanyarao11/flagsmith-experiments-rn' "$app/package.json" && [ -n "$(src -l createDurableEvents)" ]; then
+    if [ -n "$(src -l createDurableEvents)" ] && { grep -q '@subramanyarao11/flagsmith-experiments-rn' "$app/package.json" ||
+      [ -n "$(src -l '@subramanyarao11/flagsmith-experiments-rn')" ]; }; then
       pass
     else
       flushed=""

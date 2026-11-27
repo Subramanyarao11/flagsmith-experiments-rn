@@ -12,6 +12,8 @@ On a phone, the app usually is not still running. People buy something and swipe
 
 `yarn simulate` runs simulated shoppers against a real self-hosted Flagsmith with the real SDK, half on the stock SDK and half on this package. Everyone buys at the same rate; only how they leave the app differs. 400 shoppers, Flagsmith 2.290.0, SDK 12.6.0:
 
+![Purchases recorded by Flagsmith, by how the shopper left the app: the stock SDK records 34% of purchases from shoppers who swipe the app away soon after buying and none from shoppers who were offline, while the package records or saves all of them.](docs/purchases-recorded.svg)
+
 | How the shopper left the app | Stock SDK: purchases recorded | With this package |
 | --- | ---: | ---: |
 | Stayed 15 s, then backgrounded | 36 / 36 | 43 / 43 |

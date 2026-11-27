@@ -60,7 +60,7 @@ Warehouse types: `flagsmith` (Cloud only; on self-hosted the events endpoint the
 
 ### Results payload
 
-`results.payload.metrics[]`: `metric_id`, `variants.<key>.{n, sum, sum_squares}`, `inference.<key>.{chance_to_win, lift, ci_low, ci_high}` (each non-control variant against control), plus `results.payload.srm_p_value` (may be `null`). `exposures.payload.timeseries.points[].new_identities.<key>` gives exposures per variant. Both are `null` until a refresh has run; refresh is rate-limited to about once per 5 minutes.
+`results.payload.metrics[]`: `metric_id`, `variants.<key>.{n, sum, sum_squares}`, `inference.<key>.{chance_to_win, lift, ci_low, ci_high}` (each non-control variant against control), plus `results.payload.srm_p_value` (often `null`, see below), `results.is_final`. `exposures.payload.timeseries.points[].new_identities.<key>` gives exposures per variant. Both are `null` until a refresh has run; refresh is rate-limited to about once per 5 minutes.
 
 ## Variant key
 
@@ -77,7 +77,7 @@ flagsmith api api/v1/projects/$P/features/$F/mv-options/$O/ --jq '.key = "green"
 Creating an experiment adds a system segment (`experiment-<id>-rollout`) with an override that serves the split. While the experiment exists:
 
 - The override cannot be edited or deleted with `flagsmith flag update/delete --segment` (HTTP 409 `system_segment_modification`). Change it only with `PATCH experiments/<id>/rollout/`.
-- The override keeps serving after the experiment is completed, and even after the experiment is deleted. Completing does not ship anything by itself. To ship, set the rollout to 100% on the winner first, then complete (`scripts/ship.sh` does this).
+- The override keeps serving after the experiment is completed, and even after the experiment is deleted ([Flagsmith#9120](https://github.com/Flagsmith/flagsmith/issues/9120)). Completing does not ship anything by itself. To ship, set the rollout to 100% on the winner first, then complete (`scripts/ship.sh` does this).
 - A completed experiment's rollout cannot be changed ("Cannot change the rollout of a completed experiment"). If an experiment was completed before shipping, start a new experiment on the flag with the winner at 100%, or ask Flagsmith support.
 - The environment default (`flagsmith flag update`) stays editable, but enrolled identities do not see it.
 
@@ -88,3 +88,15 @@ Flags and their variants belong to the project, so a new flag appears in every e
 ## Confirmations
 
 `flagsmith flag update`, `flag delete` and other destructive commands ask for confirmation, and fail without a terminal unless `--yes` is passed. Never pass `--yes`. Print the command for the user to run in their own terminal, where the CLI asks them to confirm. `flagsmith api`, `feature create` and `feature variant add` do not prompt, so run them only after the user approved the plan.
+
+## Known Flagsmith issues
+
+Open upstream as of 27 Nov 2026, all seen on 2.290.0. The scripts work around each one; recheck when upgrading.
+
+| Issue | What happens | What the scripts do |
+| --- | --- | --- |
+| [#9120](https://github.com/Flagsmith/flagsmith/issues/9120) | Completing an experiment leaves its rollout override in place, so a later change to the flag never reaches enrolled identities. | `ship.sh` sets the rollout to 100% on the winner before completing. |
+| [#9128](https://github.com/Flagsmith/flagsmith/issues/9128) | `srm_p_value` is `null` while the environment-default weights are 0 (which creating an experiment sets) and on every final result. | `doctor.sh` and `results.sh` run a chi-square test against the configured split (p < 0.001) and never read `null` as a pass. |
+| [#9129](https://github.com/Flagsmith/flagsmith/issues/9129) | Completing does not compute final results: `is_final` stays `false` until one more refresh, which the 5-minute limit may refuse (429, "available in N seconds"). After that, refresh answers 400 "Results are final". | `ship.sh` requests the refresh and says when to retry; `results.sh` marks non-final results of a completed experiment. |
+| [#9133](https://github.com/Flagsmith/flagsmith/issues/9133) | The dashboard banner names a winner at any chance to win (for example 64%), while the docs use 95% / 5%. | `results.sh` keeps the 95% threshold and says the banner may disagree. |
+| [#9136](https://github.com/Flagsmith/flagsmith/issues/9136) | `PUT experiments/<id>/` always fails (400 on `feature`), so the MCP server's `update_experiment` tool cannot rename an experiment or change its hypothesis. | Use `PATCH experiments/<id>/` with only the changed fields, for example `{"hypothesis": "…"}`. |

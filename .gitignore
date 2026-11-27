@@ -74,3 +74,24 @@ android/generated
 
 # React Native Nitro Modules
 nitrogen/
+
+# Local working notes, never committed
+.work/
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.p8
+*.p12
+*.mobileprovision
+
+# Expo prebuild output for the example app
+example/ios/
+example/android/
+
+# Packed tarballs
+*.tgz
+
+# Claude Code local settings
+.claude/settings.local.json

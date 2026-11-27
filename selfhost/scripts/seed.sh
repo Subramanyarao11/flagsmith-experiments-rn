@@ -114,12 +114,15 @@ fi
 
 project_id=$(fs project list --organisation "$org_id" --jq "[.[] | select(.name == \"$PROJECT_NAME\")] | first | .id // empty")
 if [ -z "$project_id" ]; then
-  project_id=$(fs project create "$PROJECT_NAME" --organisation "$org_id" --jq .id) || die "Could not create project $PROJECT_NAME"
+  # Called without fs so the CLI's reason reaches the terminal. Self-hosted
+  # Flagsmith without a licence allows one project per organisation.
+  project_id=$(flagsmith project create "$PROJECT_NAME" --organisation "$org_id" --jq .id) ||
+    die "Could not create project $PROJECT_NAME (reason above). If the organisation already has a project, reuse it with SEED_PROJECT=<its name>, or use a new organisation with SEED_ORGANISATION=<new name>"
   say "Created project $PROJECT_NAME ($project_id)"
 else
   say "Project $PROJECT_NAME ($project_id) exists"
 fi
-export FLAGSMITH_PROJECT=$project_id
+export FLAGSMITH_PROJECT="$project_id"
 
 env_key=$(fs environment list --jq "[.[] | select(.name == \"$ENV_NAME\")] | first | .api_key // empty")
 if [ -z "$env_key" ]; then
@@ -128,7 +131,7 @@ if [ -z "$env_key" ]; then
 else
   say "Environment $ENV_NAME exists"
 fi
-export FLAGSMITH_ENVIRONMENT=$env_key
+export FLAGSMITH_ENVIRONMENT="$env_key"
 
 wh="api/v1/environments/$env_key/warehouse-connections/"
 if [ -n "$(fs api "$wh" --jq '.[] | select(.warehouse_type == "postgres" and .config.source == "flagsmith_database") | .id')" ]; then

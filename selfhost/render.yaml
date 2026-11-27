@@ -40,6 +40,11 @@ services:
         value: SEPARATE_THREAD
       - key: EXPERIMENTATION_ENABLED
         value: 'true'
+      # The image points this at /tmp/prometheus, but Render starts containers
+      # with an empty /tmp, so startup fails with FileNotFoundError.
+      # /var/tmp exists in the image and is writable by its user.
+      - key: PROMETHEUS_MULTIPROC_DIR
+        value: /var/tmp
       - key: GUNICORN_WORKERS
         value: '1'
       - key: GUNICORN_THREADS

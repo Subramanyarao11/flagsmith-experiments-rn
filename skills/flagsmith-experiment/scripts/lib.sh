@@ -61,3 +61,31 @@ line() {
     printf '%s %s: %s\n' "$1" "$2" "$3"
   fi
 }
+
+# split_of <experiment json>: {"control": pct, "<key>": pct, ...} of the rollout.
+split_of() {
+  printf '%s' "$1" | jq -c '.feature.multivariate_options as $o | .experiment_rollout.multivariate_feature_state_values
+    | map(. as $v | {key: ($o[] | select(.id == $v.multivariate_feature_option) | .key // "unkeyed-\(.id)"), value: .percentage_allocation})
+    | from_entries | . + {control: (100 - (to_entries | map(.value) | add // 0))}'
+}
+
+# exposures_of <experiment id>: {"<key>": identities exposed, ...}, or nothing
+# when not computed yet.
+exposures_of() {
+  fs api "$EB/experiments/$1/exposures/" --jq '.exposures.payload // empty | [.timeseries.points[].new_identities | to_entries[]]
+    | group_by(.key) | map({key: .[0].key, value: (map(.value) | add)}) | from_entries'
+}
+
+# srm <split json> <exposures json> [server p-value]: "PASS|FAIL|WARN <detail>".
+# srm_p_value is often null (Flagsmith#9128), so without it this runs a
+# chi-square test against the configured split at p < 0.001.
+srm() {
+  jq -rn --argjson s "$1" --argjson e "$2" --arg p "${3:-}" '
+    ($s | keys) as $k | ([$k[] | $e[.] // 0] | add) as $n
+    | if $n < 100 then "WARN too few exposures to judge (n=\($n))"
+      elif $p != "" and $p != "null" then (if ($p | tonumber) < 0.001 then "FAIL p=\($p)" else "PASS p=\($p)" end)
+      else ([$k[] | select($s[.] > 0) | (($e[.] // 0) - $n * $s[.] / 100) as $d | $d * $d / ($n * $s[.] / 100)] | add) as $chi
+        | ([10.83, 13.82, 16.27, 18.47, 20.52][($k | length) - 2] // 20.52) as $crit
+        | "\(if $chi > $crit then "FAIL" else "PASS" end) chi2=\($chi * 100 | round / 100)"
+      end'
+}

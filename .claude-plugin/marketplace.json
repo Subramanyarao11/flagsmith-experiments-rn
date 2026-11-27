@@ -1,0 +1,27 @@
+{
+  "name": "flagsmith-experiments-rn",
+  "owner": {
+    "name": "Subramanyarao11"
+  },
+  "metadata": {
+    "description": "Community tools for reliable Flagsmith experiments. Not made or endorsed by Flagsmith."
+  },
+  "plugins": [
+    {
+      "name": "flagsmith-experiment",
+      "description": "Agent Skill that sets up, checks and ships a Flagsmith A/B experiment with the Flagsmith CLI, including mobile checks for React Native apps. Community project, not made or endorsed by Flagsmith.",
+      "version": "0.2.0",
+      "author": {
+        "name": "Subramanyarao11"
+      },
+      "license": "MIT",
+      "homepage": "https://github.com/Subramanyarao11/flagsmith-experiments-rn/tree/main/skills/flagsmith-experiment",
+      "repository": "https://github.com/Subramanyarao11/flagsmith-experiments-rn",
+      "keywords": ["flagsmith", "experiment", "ab-testing", "feature-flags", "react-native"],
+      "category": "development",
+      "source": "./",
+      "strict": false,
+      "skills": ["./skills/flagsmith-experiment"]
+    }
+  ]
+}

@@ -5,7 +5,9 @@
 #   --threshold P  chance to beat control needed to call a winner (default 0.95)
 # Prints one line per variant of the primary metric (the experiment's first),
 # one GUARDRAIL line per other metric and variant, then a RECOMMEND line:
-# a variant key, control, or wait.
+# a variant key, control, or wait. A winner needs the threshold (default 95%),
+# whatever the dashboard banner says (Flagsmith#9133). The sample ratio is
+# checked here too, because srm_p_value is often null (Flagsmith#9128).
 set -eu
 . "$(dirname "$0")/lib.sh"
 
@@ -28,30 +30,38 @@ ex=$(experiment_for "$fid")
 xid=${ex%% *}
 
 if [ "$refresh" = yes ]; then
+  fs api "$EB/experiments/$xid/exposures/refresh/" -X POST >/dev/null || true
   fs api "$EB/experiments/$xid/results/refresh/" -X POST >/dev/null || printf 'WARN refresh refused (limit: about once per 5 minutes); showing the last results\n'
   i=0
   while [ $i -lt 20 ]; do
-    pending=$(fs api "$EB/experiments/$xid/results/" --jq '.results | (.as_of // "") < (.refresh_requested_at // "")') || pending=false
-    [ "$pending" = true ] || break
+    pending=$( (fs api "$EB/experiments/$xid/results/" --jq '.results | (.as_of // "") < (.refresh_requested_at // "")'
+      fs api "$EB/experiments/$xid/exposures/" --jq '.exposures | (.as_of // "") < (.refresh_requested_at // "")') | grep -c true) || pending=0
+    [ "$pending" -gt 0 ] || break
     sleep 3
     i=$((i + 1))
   done
 fi
 
 r=$(fs api "$EB/experiments/$xid/results/" --jq '.results') || die "cannot read results for experiment $xid"
-x=$(fs api "$EB/experiments/$xid/" --jq '{name, status, metrics}')
+x=$(fs api "$EB/experiments/$xid/")
 printf '%s' "$r" | jq -e '.payload.metrics[0]' >/dev/null 2>&1 || {
   printf 'RECOMMEND wait: no results computed yet for experiment %s; rerun with --refresh\n' "$xid"
   exit 0
 }
+expo=$(exposures_of "$xid") || expo=""
+srmv="WARN exposures not computed"
+if [ "$(printf '%s' "$x" | jq -r .status)" = completed ]; then
+  srmv="WARN not checked once completed (shipping changes the split)"
+elif [ -n "$expo" ]; then srmv=$(srm "$(split_of "$x")" "$expo" "$(printf '%s' "$r" | jq -r '.payload.srm_p_value // empty')")
+fi
 
-jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" '
+jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" --arg srm "$srmv" '
   def pct: . * 1000 | round / 10 | tostring + "%";
   def spct: (if . >= 0 then "+" else "" end) + (. | pct);
   $r.payload as $p | $x.metrics[0] as $meta
   | ([$p.metrics[] | select(.metric_id == $meta.metric)] | first // $p.metrics[0]) as $m
   | (if $meta.aggregation == "occurrence" then "converted" else "mean" end) as $label
-  | "EXPERIMENT \($xid) \"\($x.name)\" \($x.status), metric \($meta.metric_name) (\($meta.aggregation), expected to \($meta.expected_direction)), results as of \($r.as_of)",
+  | "EXPERIMENT \($xid) \"\($x.name)\" \($x.status), metric \($meta.metric_name) (\($meta.aggregation), expected to \($meta.expected_direction)), results as of \($r.as_of)\(if $x.status == "completed" and ($r.is_final | not) then " (NOT final: Flagsmith#9129, rerun with --refresh after the 5-minute limit)" elif $r.is_final then " (final)" else "" end), sample ratio \($srm | sub("^(PASS|WARN) "; ""))",
     ($m.variants | to_entries[] | .key as $k | .value as $v | ($m.inference[$k] // null) as $i
       | "VARIANT \($k) n=\($v.n) \($label)=\(if $v.n > 0 then ($v.sum / $v.n | if $label == "converted" then pct else (. * 1000 | round / 1000 | tostring) end) else "-" end)"
         + (if $i == null then " (baseline)"
@@ -59,7 +69,8 @@ jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xi
     ($x.metrics[1:][] as $g | ([$p.metrics[] | select(.metric_id == $g.metric)] | first) as $gm | select($gm != null)
       | $gm.inference | to_entries[]
       | "GUARDRAIL \($g.metric_name) (expected to \($g.expected_direction)) \(.key): lift=\(.value.lift | spct) CI[\(.value.ci_low | spct), \(.value.ci_high | spct)]"),
-    (if ($p.srm_p_value // 1) < 0.001 then "RECOMMEND wait: sample ratio mismatch (p=\($p.srm_p_value)); fix assignment before trusting results (run doctor.sh)"
+    (if ($srm | startswith("FAIL")) then "RECOMMEND wait: sample ratio mismatch (\($srm | ltrimstr("FAIL "))); fix assignment before trusting results (run doctor.sh)"
+     elif (($m.inference // {}) | length) == 0 then "RECOMMEND wait: no per-variant results yet; send traffic, then rerun with --refresh"
      else ($m.inference | to_entries | max_by(.value.chance_to_win)) as $best
      | ([$m.variants[].n] | min) as $minn
      | if $best.value.chance_to_win >= $t then
@@ -67,6 +78,6 @@ jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xi
        elif ([$m.inference[].chance_to_win] | max) <= (1 - $t) then
          "RECOMMEND control: every variant has at most \((1 - $t) | pct) chance to beat control"
        else
-         "RECOMMEND wait: best is \($best.key) at \($best.value.chance_to_win | pct), below the \($t | pct) threshold; keep collecting data"
+         "RECOMMEND wait: best is \($best.key) at \($best.value.chance_to_win | pct), below the \($t | pct) threshold; keep collecting data (the dashboard banner may still name a winner: Flagsmith#9133)"
        end
      end)'

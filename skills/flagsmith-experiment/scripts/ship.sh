@@ -6,7 +6,8 @@
 #    experiment's split lives in a system segment override that cannot be
 #    edited or deleted directly, and it keeps serving after the experiment
 #    completes (even after it is deleted), so this is the step that ships.
-# 2. Completes the experiment, which freezes its results.
+# 2. Completes the experiment, then makes its results final: completing alone
+#    leaves the last running snapshot with is_final false (Flagsmith#9129).
 # 3. Prints the one command for the human to run that points the environment
 #    default (anonymous users, identities outside the experiment) at the winner.
 #    The CLI asks them to confirm it; this script never passes --yes.
@@ -58,12 +59,26 @@ if [ "$dry" = yes ]; then
   printf 'Ship plan for %s / %s, experiment %s (%s):\n' "$PROJECT_NAME" "$ENV_NAME" "$xid" "$status"
   is_production "$ENV_NAME" && printf 'WARN   %s looks like production\n' "$ENV_NAME"
   printf 'PLAN   set experiment rollout to 100%% of identities on %s (value "%s")\n' "$winner" "$value"
-  printf 'PLAN   complete experiment %s (results freeze; it cannot be restarted)\n' "$xid"
+  printf 'PLAN   complete experiment %s and refresh its results to final (it cannot be restarted)\n' "$xid"
 else
   printf '%s' "$body" | fs api "$EB/experiments/$xid/rollout/" -X PATCH --input - >/dev/null || die "setting the rollout failed"
   printf 'DONE   experiment rollout: 100%% of identities on %s (value "%s")\n' "$winner" "$value"
   fs api "$EB/experiments/$xid/complete/" -X POST >/dev/null || die "completing experiment $xid failed; the winner is already served to enrolled users"
   printf 'DONE   completed experiment %s\n' "$xid"
+  # Final results need one more refresh, which the 5-minute limit may refuse.
+  out=$(flagsmith api "$EB/experiments/$xid/results/refresh/" -X POST 2>&1) || out="refused $out"
+  i=0
+  while [ $i -lt 20 ] && [ "$(fs api "$EB/experiments/$xid/results/" --jq .results.is_final)" != true ]; do
+    case "$out" in refused*) break ;; esac
+    sleep 3
+    i=$((i + 1))
+  done
+  if [ "$(fs api "$EB/experiments/$xid/results/" --jq .results.is_final)" = true ]; then
+    printf 'DONE   results are final\n'
+  else
+    wait=$(printf '%s' "$out" | sed -n 's/.*available in \([0-9]*\) seconds.*/\1/p')
+    printf 'WARN   results are not final yet (Flagsmith#9129): run results.sh %s --refresh%s\n' "$feature" "${wait:+ in ${wait}s}"
+  fi
 fi
 
 # Environment default: what anonymous users and identities outside the

@@ -26,9 +26,15 @@ export type FetchLike = (
   init?: FetchInit
 ) => Promise<FetchResponseLike>;
 
-/** Anything with the SDK's `flushEvents()` method, such as the `flagsmith` instance. */
+/**
+ * Anything with the SDK's `flushEvents()` method, such as the `flagsmith`
+ * instance. `trackEvent` and `getExperimentFlag`, when present, are what
+ * write-through watches.
+ */
 export interface FlushableClient {
   flushEvents(): Promise<void>;
+  trackEvent?: (...args: never[]) => unknown;
+  getExperimentFlag?: (...args: never[]) => unknown;
 }
 
 export type DropReason =

@@ -109,7 +109,7 @@ describe('with createDurableEvents', () => {
 
     const durable = createDurableEvents({ storage, fetch: network.fetch });
     const sdk = await startSdk(durable.fetch); // 60s flush interval: nothing sent yet
-    durable.attach(sdk, { appState });
+    durable.attach(sdk, { appState, writeThrough: false });
     sdk.trackEvent('purchase');
     expect(await durable.getQueuedEventCount()).toBe(0);
 
@@ -118,6 +118,94 @@ describe('with createDurableEvents', () => {
 
     expect(await durable.getQueuedEventCount()).toBe(1);
     durable.dispose();
+  });
+
+  describe('write-through', () => {
+    // A kill straight after trackEvent: no timed flush, no background event.
+    async function purchaseThenKill(writeThrough: boolean) {
+      const storage = new MemoryStorage();
+      const network = createFakeNetwork(offline);
+      const first = createDurableEvents({ storage, fetch: network.fetch });
+      const sdk = await startSdk(first.fetch); // 60 s flush interval
+      first.attach(sdk, { appState: fakeAppState().appState, writeThrough });
+      sdk.trackEvent('purchase', { value: 10 });
+      await settle(); // a few ms: one storage write, no timer
+      first.dispose(); // killed
+
+      network.setResponder(() => 202);
+      const second = createDurableEvents({ storage, fetch: network.fetch });
+      second.attach(await startSdk(second.fetch), {
+        appState: fakeAppState().appState,
+      });
+      await second.flush();
+      second.dispose();
+      return network.deliveredEvents();
+    }
+
+    it('saves an event as soon as it is tracked, so a kill right after it loses nothing', async () => {
+      expect(await purchaseThenKill(true)).toEqual([
+        expect.objectContaining({ event: 'purchase', value: '10' }),
+      ]);
+    });
+
+    it('without it, an event still in the SDK buffer is lost on a kill', async () => {
+      expect(await purchaseThenKill(false)).toEqual([]);
+    });
+
+    it('saves a burst of events together, in one write', async () => {
+      const storage = new MemoryStorage();
+      const durable = createDurableEvents({
+        storage,
+        fetch: createFakeNetwork(offline).fetch,
+      });
+      const sdk = await startSdk(durable.fetch);
+      durable.attach(sdk, { appState: fakeAppState().appState });
+      const writesBefore = storage.writes;
+      sdk.trackEvent('add_to_cart');
+      sdk.trackEvent('begin_checkout');
+      sdk.trackEvent('purchase');
+      await settle();
+
+      expect(await durable.getQueuedEventCount()).toBe(3);
+      expect(storage.writes - writesBefore).toBe(1);
+      durable.dispose();
+    });
+
+    it('does nothing while durable delivery is disabled', async () => {
+      const storage = new MemoryStorage();
+      const network = createFakeNetwork();
+      const durable = createDurableEvents({
+        storage,
+        fetch: network.fetch,
+        enabled: false,
+      });
+      const sdk = await startSdk(durable.fetch);
+      durable.attach(sdk, { appState: fakeAppState().appState });
+      sdk.trackEvent('purchase');
+      await settle();
+
+      expect(network.eventRequests).toHaveLength(0); // waits for the SDK timer, like stock
+      durable.dispose();
+    });
+
+    it('restores the SDK methods on detach', async () => {
+      const durable = createDurableEvents({
+        storage: new MemoryStorage(),
+        fetch: createFakeNetwork().fetch,
+      });
+      const sdk = await startSdk(durable.fetch);
+      const { trackEvent, getExperimentFlag } = sdk;
+      const detach = durable.attach(sdk, {
+        appState: fakeAppState().appState,
+      });
+      expect(sdk.trackEvent).not.toBe(trackEvent);
+
+      detach();
+
+      expect(sdk.trackEvent).toBe(trackEvent);
+      expect(sdk.getExperimentFlag).toBe(getExperimentFlag);
+      durable.dispose();
+    });
   });
 
   it('behaves like the stock SDK when disabled', async () => {

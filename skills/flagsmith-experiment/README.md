@@ -4,12 +4,20 @@ An [Agent Skill](https://agentskills.io) that takes a coding agent through a com
 
 ## Install
 
-Copy this folder into your agent's skills directory, for example for Claude Code:
+Claude Code, as a plugin:
 
 ```sh
-cp -R skills/flagsmith-experiment ~/.claude/skills/            # all projects
-cp -R skills/flagsmith-experiment <your-app>/.claude/skills/   # one project
+claude plugin marketplace add Subramanyarao11/flagsmith-experiments-rn
+claude plugin install flagsmith-experiment@flagsmith-experiments-rn
 ```
+
+Any agent that reads Agent Skills ([skills CLI](https://github.com/vercel-labs/skills); the repository also holds internal development skills, so name this one):
+
+```sh
+npx skills add Subramanyarao11/flagsmith-experiments-rn --skill flagsmith-experiment
+```
+
+Or copy the folder into your agent's skills directory, for example `cp -R skills/flagsmith-experiment <your-app>/.claude/skills/`.
 
 Requirements: Flagsmith CLI v2 (`brew install Flagsmith/tap/flagsmith`), `jq`, a POSIX shell, and Flagsmith Cloud or self-hosted 2.263.0+ with Experimentation.
 
@@ -24,10 +32,10 @@ Then ask the agent something like: "A/B test the checkout button copy: 'Add to c
 | `SKILL.md` | The seven-step workflow and its safety rules |
 | `scripts/preflight.sh` | Read-only: CLI, auth, project and environment, version, warehouse, production warning |
 | `scripts/apply.sh` | `--dry-run` prints the plan; without it creates the flag, keyed variants, metric and experiment, idempotently |
-| `scripts/doctor.sh` | Read-only: status, variant keys, events, exposures, exact event names, sample ratio |
-| `scripts/results.sh` | Read-only: per-variant numbers and a recommendation |
-| `scripts/ship.sh` | Puts the winner on 100%, completes the experiment, prints the default-flag command for the human |
-| `references/api.md` | Endpoints, payloads and Flagsmith behaviour the scripts rely on |
+| `scripts/doctor.sh` | Read-only: status, variant keys, events, exposures, exact event names, sample ratio, plus a scan of the app's code: `enableEvents`, `identify` with a stable ID, `trackEvent` names against the metric, and React Native's in-memory event buffer |
+| `scripts/results.sh` | Read-only: per-variant numbers, its own sample-ratio check and a recommendation at a 95% threshold |
+| `scripts/ship.sh` | Puts the winner on 100%, completes the experiment, makes its results final, prints the default-flag command for the human |
+| `references/api.md` | Endpoints, payloads, Flagsmith behaviour the scripts rely on, and known Flagsmith issues they work around |
 | `references/instrument.md` | SDK changes for the app |
 
 ## Safety

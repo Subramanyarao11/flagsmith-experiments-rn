@@ -27,14 +27,15 @@ appId: subramanyarao11.flagsmithexperimentsrn.example
     file: control.js
     env:
       ACTION: begin
-- scrollUntilVisible:
-    element: Hide experiment details
-    direction: UP
-- tapOn: Hide experiment details
-- scrollUntilVisible:
-    element:
+# Selecting and inspecting a shopper can consume the stock SDK's first flush
+# interval. Cold start the selected shopper before the timed purchase.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
       id: buy-now
-    direction: UP
+    timeout: 20000
 - tapOn:
     id: buy-now
 - assertVisible:

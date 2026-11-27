@@ -2,9 +2,14 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
 const selfhost = fileURLToPath(new URL('../../selfhost/', import.meta.url));
 const eventsUrl = 'http://127.0.0.1:8000/api/v1/events';
+const { values } = parseArgs({
+  options: { 'no-interference': { type: 'boolean' } },
+});
+const mode = values['no-interference'] ? 'no-interference' : 'checkout-failure';
 let run;
 
 function counts(shopper) {
@@ -12,7 +17,7 @@ function counts(shopper) {
     SELECT COUNT(*) FILTER (WHERE event = 'purchase'),
            COUNT(*) FILTER (WHERE event = 'purchase_confirmed')
     FROM public.experimentation_sdkexperimentationevent
-    WHERE identifier = '${shopper}'`;
+    WHERE identifier = :'shopper';`;
   const [purchase, purchaseConfirmed] = execFileSync(
     'docker',
     [
@@ -22,11 +27,11 @@ function counts(shopper) {
       'postgres',
       'sh',
       '-c',
-      'exec psql -XAt -v ON_ERROR_STOP=1 -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-flagsmith}" -c "$1"',
+      'exec psql -XAt -v ON_ERROR_STOP=1 -v "shopper=$1" -U "${POSTGRES_USER:-postgres}" -d "${POSTGRES_DB:-flagsmith}"',
       'psql',
-      sql,
+      shopper,
     ],
-    { cwd: selfhost, encoding: 'utf8', timeout: 5000 }
+    { cwd: selfhost, encoding: 'utf8', input: sql, timeout: 5000 }
   )
     .trim()
     .split('|')
@@ -34,13 +39,13 @@ function counts(shopper) {
   return { purchase, purchase_confirmed: purchaseConfirmed };
 }
 
-function requireCounts(observed, purchase, confirmation) {
+function requireCounts(observed, purchases, confirmation) {
   if (
-    observed.purchase !== purchase ||
+    !purchases.includes(observed.purchase) ||
     observed.purchase_confirmed !== confirmation
   ) {
     throw new Error(
-      `Expected ${purchase}/${confirmation}, got ${JSON.stringify(observed)}`
+      `Expected ${purchases.join(' or ')}/${confirmation}, got ${JSON.stringify(observed)}`
     );
   }
 }
@@ -50,17 +55,20 @@ function respond(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-async function control(action, { variant, shopper }) {
+async function control(action, { variant, shopper, mode: requestedMode }) {
   if (
     !['stock', 'durable'].includes(variant) ||
     !/^shopper_[a-z0-9]+$/.test(shopper)
   ) {
     throw new Error('Expected stock or durable with a valid shopper identity');
   }
+  if (requestedMode !== mode) {
+    throw new Error(`Relay is running in ${mode} mode, got ${requestedMode}`);
+  }
   if (action === '/begin') {
-    requireCounts(counts(shopper), 0, 0);
+    requireCounts(counts(shopper), [0], 0);
     run = { shopper, variant, stage: 'buying', blockedAttempts: 0 };
-    return { shopper, variant };
+    return { shopper, variant, mode };
   }
   if (!run || run.shopper !== shopper || run.variant !== variant) {
     throw new Error('No matching run; start with /begin');
@@ -74,21 +82,27 @@ async function control(action, { variant, shopper }) {
       return {};
     case '/before-relaunch': {
       const observed = counts(shopper);
-      requireCounts(observed, 0, 1);
-      if (
-        run.stage !== 'buying' ||
-        (variant === 'durable' && !run.blockedAttempts)
-      ) {
+      const mayHaveDelivered =
+        mode === 'no-interference' && variant === 'durable';
+      requireCounts(observed, mayHaveDelivered ? [0, 1] : [0], 1);
+      if (run.stage !== 'buying') {
+        throw new Error('Expected a purchase in progress');
+      }
+      const expectBlocked =
+        mode === 'checkout-failure' && variant === 'durable';
+      if (run.blockedAttempts > 0 !== expectBlocked) {
         throw new Error(
-          'Expected a blocked durable purchase attempt before relaunch'
+          `Expected ${expectBlocked ? 'at least one' : 'zero'} blocked attempts, got ${run.blockedAttempts}`
         );
       }
       run.stage = 'released';
       return {
         shopper,
         variant,
+        mode,
         ...observed,
         blockedAttempts: run.blockedAttempts,
+        firstPurchaseAccepted: run.firstPurchaseAccepted ?? null,
       };
     }
     case '/wait-open':
@@ -96,12 +110,19 @@ async function control(action, { variant, shopper }) {
       return {};
     case '/after-relaunch': {
       const observed = counts(shopper);
-      requireCounts(observed, variant === 'durable' ? 1 : 0, 1);
+      requireCounts(observed, [variant === 'durable' ? 1 : 0], 1);
       if (run.stage !== 'released') {
         throw new Error('Expected server verification before relaunch');
       }
       run.stage = 'done';
-      return { shopper, variant, ...observed };
+      return {
+        shopper,
+        variant,
+        mode,
+        ...observed,
+        blockedAttempts: run.blockedAttempts,
+        firstPurchaseAccepted: run.firstPurchaseAccepted ?? null,
+      };
     }
     default:
       throw new Error('Unknown relay control action');
@@ -134,7 +155,7 @@ createServer(async (request, response) => {
       );
     if (
       run?.stage === 'buying' &&
-      run.variant === 'durable' &&
+      mode === 'checkout-failure' &&
       matches('purchase')
     ) {
       // Do not buffer failed batches in the relay: only the client can recover.
@@ -156,6 +177,10 @@ createServer(async (request, response) => {
     if (upstream.ok && matches('purchase_confirmed')) {
       run.confirmedAt = Date.now();
     }
+    if (upstream.ok && matches('purchase')) {
+      run.firstPurchaseAccepted ??=
+        run.stage === 'buying' ? 'before-relaunch' : 'after-relaunch';
+    }
     response.writeHead(upstream.status, {
       'content-type':
         upstream.headers.get('content-type') ?? 'application/json',
@@ -167,5 +192,5 @@ createServer(async (request, response) => {
     respond(response, 422, { error: message });
   }
 }).listen(8001, '127.0.0.1', () => {
-  console.log('Local purchase relay ready on http://127.0.0.1:8001');
+  console.log(`Local purchase relay (${mode}) ready on http://127.0.0.1:8001`);
 });

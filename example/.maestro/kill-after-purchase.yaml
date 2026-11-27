@@ -22,7 +22,7 @@ appId: subramanyarao11.flagsmithexperimentsrn.example
 - copyTextFrom:
     text: 'shopper_[a-z0-9]+'
 - evalScript: ${output.shopper = maestro.copiedText}
-- startRecording: kill-after-purchase-${VARIANT}
+- startRecording: kill-after-purchase-${MODE}-${VARIANT}
 - runScript:
     file: control.js
     env:

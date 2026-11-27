@@ -1,9 +1,13 @@
-/* global ACTION, VARIANT, http, output */
+/* global ACTION, MODE, VARIANT, http, output */
 
 function check(action) {
   const result = http.post('http://127.0.0.1:8001/' + action, {
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ variant: VARIANT, shopper: output.shopper }),
+    body: JSON.stringify({
+      mode: MODE,
+      variant: VARIANT,
+      shopper: output.shopper,
+    }),
   });
   if (result.status !== 200) {
     throw new Error(action + ': ' + result.body);

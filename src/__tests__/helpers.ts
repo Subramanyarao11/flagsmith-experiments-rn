@@ -1,3 +1,4 @@
+import type { IFlagsmithResponse } from '@flagsmith/react-native';
 import type { FetchInit, FetchLike, StorageAdapter } from '../types';
 
 /** In-memory AsyncStorage stand-in that survives "app restarts" in a test. */
@@ -37,9 +38,12 @@ type Responder = (request: RecordedRequest) => number | Error;
 /**
  * A fake network. `respond` decides each events request's outcome: a status
  * code, or an Error to simulate being offline. Flag requests get an empty
- * flags list so the real SDK can initialise.
+ * flags list by default so the real SDK can initialise.
  */
-export function createFakeNetwork(respond: Responder = () => 202) {
+export function createFakeNetwork(
+  respond: Responder = () => 202,
+  identityFlags: NonNullable<IFlagsmithResponse['flags']> = []
+) {
   const eventRequests: RecordedRequest[] = [];
   let responder = respond;
 
@@ -60,7 +64,7 @@ export function createFakeNetwork(respond: Responder = () => 202) {
         return { status: outcome };
       }
       const payload = url.includes('/identities/')
-        ? { flags: [], traits: [] }
+        ? { flags: identityFlags, traits: [] }
         : [];
       return {
         status: 200,

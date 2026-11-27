@@ -120,7 +120,11 @@ jobs:
           import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';
 
           const publicApi: typeof experiments = experiments;
-          const debugPanel: typeof ExperimentDebugPanel = ExperimentDebugPanel;
-          console.log(publicApi, debugPanel);
+          const debugPanelProps: Parameters<typeof ExperimentDebugPanel>[0] = {
+            durable: null,
+            flagsmith: { getState: () => ({ flags: {} }) },
+            flagName: 'Checkout Button',
+          };
+          console.log(publicApi, debugPanelProps);
           EOF
           npx tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2020 --lib es2020,dom consumer-check.ts

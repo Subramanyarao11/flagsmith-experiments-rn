@@ -11,8 +11,14 @@ import type { DurableEvents } from '../createDurableEvents';
 import type { DurableEventsEvent } from '../types';
 import { useDurableEvents } from './useDurableEvents';
 
+interface ExperimentFlag {
+  value?: unknown;
+  variant?: string;
+  experiment?: { inExperiment?: boolean };
+}
+
 export interface ExperimentFlagClient {
-  getExperimentFlag(flagName: string): unknown;
+  getState(): { flags?: Record<string, ExperimentFlag> };
 }
 
 export interface ExperimentDebugPanelProps {
@@ -24,12 +30,10 @@ export interface ExperimentDebugPanelProps {
   style?: StyleProp<ViewStyle>;
 }
 
-interface ExperimentFlag {
-  value?: unknown;
-  experiment?: { inExperiment?: unknown };
-}
-
-/** Show the current experiment assignment and recent durable queue activity. */
+/**
+ * Show the current experiment assignment and recent durable queue activity.
+ * Reads state directly and never records an exposure.
+ */
 export function ExperimentDebugPanel({
   durable,
   flagsmith,
@@ -40,14 +44,12 @@ export function ExperimentDebugPanel({
 }: ExperimentDebugPanelProps) {
   const [open, setOpen] = useState(defaultOpen);
   const { queuedEvents, lastEvents, isEnabled } = useDurableEvents(durable);
-  const result = flagsmith.getExperimentFlag(flagName);
-  const flag =
-    typeof result === 'object' && result !== null
-      ? (result as ExperimentFlag)
-      : {};
-  const variant = flag.value == null ? 'Unknown' : String(flag.value);
+  const flagKey = flagName.toLowerCase().replace(/ /g, '_');
+  const flag = flagsmith.getState().flags?.[flagKey];
+  const variant = flag?.variant ?? 'Unknown';
+  const value = flag?.value == null ? 'Unknown' : String(flag.value);
   const inExperiment =
-    typeof flag.experiment?.inExperiment === 'boolean'
+    typeof flag?.experiment?.inExperiment === 'boolean'
       ? flag.experiment.inExperiment
         ? 'Yes'
         : 'No'
@@ -73,6 +75,7 @@ export function ExperimentDebugPanel({
           <Row label="Identity" value={identity ?? 'Not provided'} />
           <Row label="Flag" value={flagName} />
           <Row label="Variant" value={variant} />
+          <Row label="Value" value={value} />
           <Row label="In experiment" value={inExperiment} />
           <Row
             label="Delivery mode"

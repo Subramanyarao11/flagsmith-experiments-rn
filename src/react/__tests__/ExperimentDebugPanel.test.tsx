@@ -13,9 +13,14 @@ import {
 } from '../ExperimentDebugPanel';
 
 const flagsmith: ExperimentFlagClient = {
-  getExperimentFlag: () => ({
-    value: 'treatment',
-    experiment: { inExperiment: true },
+  getState: () => ({
+    flags: {
+      checkout_button: {
+        value: 'treatment_value',
+        variant: 'treatment',
+        experiment: { inExperiment: true },
+      },
+    },
   }),
 };
 
@@ -53,6 +58,7 @@ describe('ExperimentDebugPanel', () => {
 
     expect(screen.getByText('shopper_1')).toBeOnTheScreen();
     expect(screen.getByText('treatment')).toBeOnTheScreen();
+    expect(screen.getByText('treatment_value')).toBeOnTheScreen();
     expect(screen.getByText('Yes')).toBeOnTheScreen();
     expect(screen.getByText('Stock SDK (in memory only)')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Deliver now' })).toBeNull();

@@ -24,7 +24,11 @@ interface DurableEventsSnapshot {
   state: DurableEventsState;
 }
 
-/** Subscribe to durable queue activity and keep its stored event count current. */
+/**
+ * Subscribe to durable queue activity and keep its stored event count current.
+ * `isEnabled` refreshes on queue events and hook renders, so external
+ * `setEnabled()` calls appear on the next event or re-render.
+ */
 export function useDurableEvents(
   durable: DurableEvents | null
 ): DurableEventsState {

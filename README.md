@@ -67,7 +67,7 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 ### React
 
-The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)` and `<ExperimentDebugPanel />`. The hook returns the queued event count, the latest queue events, and whether durable delivery is enabled. The panel shows the current flag assignment and delivery status, with a button to flush a durable queue.
+The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)` and `<ExperimentDebugPanel />`. The hook returns the queued event count, the latest queue events, and whether durable delivery is enabled. The panel reads the assignment from `flagsmith.getState()` and shows the variant, value, and delivery status, with a button to flush a durable queue. It never calls the exposure-recording `getExperimentFlag()`, so rendering it does not record exposures.
 
 ```tsx
 import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';

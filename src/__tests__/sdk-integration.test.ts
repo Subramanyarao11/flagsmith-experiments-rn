@@ -3,10 +3,17 @@
  * network. "Killing" the app means dropping the SDK and durable instances
  * without any shutdown; only storage survives, as on a device.
  */
-import { createFlagsmithInstance } from '@flagsmith/react-native';
+import {
+  createFlagsmithInstance,
+  FlagSource,
+  type IFlagsmithResponse,
+} from '@flagsmith/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
+import { createElement } from 'react';
 import { createDurableEvents } from '../createDurableEvents';
 import type { AppStateLike } from '../lifecycle';
 import type { FetchLike } from '../types';
+import { ExperimentDebugPanel } from '../react/ExperimentDebugPanel';
 import { createFakeNetwork, MemoryStorage, offline, settle } from './helpers';
 
 const API = 'https://flagsmith.example.test/api/v1/';
@@ -128,5 +135,81 @@ describe('with createDurableEvents', () => {
     expect(network.deliveredEvents()).toHaveLength(1);
     expect(storage.writes).toBe(0);
     durable.dispose();
+  });
+
+  it('reads the real SDK assignment without recording exposures across flushes', async () => {
+    const identityFlags: NonNullable<IFlagsmithResponse['flags']> = [
+      {
+        enabled: true,
+        feature_state_value: 'enabled',
+        variant: 'variant_b',
+        feature: { id: 17, name: 'Checkout Button' },
+        metadata: {
+          experiment: {
+            id: 5,
+            name: 'Checkout experiment',
+            in_experiment: true,
+          },
+        },
+      },
+    ];
+    const storage = new MemoryStorage();
+    const network = createFakeNetwork(() => 202, identityFlags);
+    const durable = createDurableEvents({ storage, fetch: network.fetch });
+
+    try {
+      const sdk = await startSdk(durable.fetch);
+      expect(sdk.getState().flags?.checkout_button).toMatchObject({
+        value: 'enabled',
+        variant: 'variant_b',
+        experiment: { inExperiment: true },
+      });
+      expect(sdk.loadingState?.source).toBe(FlagSource.SERVER);
+
+      const getExperimentFlag = jest.spyOn(sdk, 'getExperimentFlag');
+      await render(
+        createElement(ExperimentDebugPanel, {
+          durable,
+          flagsmith: sdk,
+          flagName: 'Checkout Button',
+          identity: 'user_42',
+          defaultOpen: true,
+        })
+      );
+
+      expect(screen.getByText('variant_b')).toBeOnTheScreen();
+      expect(screen.getByText('enabled')).toBeOnTheScreen();
+
+      const eventNames = ['add_to_cart', 'begin_checkout', 'purchase'] as const;
+      for (const [index, eventName] of eventNames.entries()) {
+        await act(async () => {
+          sdk.trackEvent(eventName, { value: index + 1 });
+          await sdk.flushEvents();
+        });
+        await waitFor(() =>
+          expect(screen.getAllByText(/queued /)).toHaveLength(index + 1)
+        );
+
+        await act(async () => {
+          await durable.flush();
+        });
+        await waitFor(() =>
+          expect(screen.getAllByText(/delivered /)).toHaveLength(index + 1)
+        );
+      }
+
+      expect(getExperimentFlag).not.toHaveBeenCalled();
+      const deliveredEvents = network.deliveredEvents();
+      expect(
+        deliveredEvents.map((event) => (event as { event: string }).event)
+      ).toEqual(eventNames);
+      expect(deliveredEvents).not.toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ event: '$flag_exposure' }),
+        ])
+      );
+    } finally {
+      durable.dispose();
+    }
   });
 });

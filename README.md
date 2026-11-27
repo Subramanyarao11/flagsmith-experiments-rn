@@ -34,6 +34,10 @@ The overall rate depends on how many people leave each way; the per-row numbers 
 
 In other words, with the stock SDK on mobile, an experiment can pick a winner, or miss one, because of how people close the app.
 
+<img src="docs/flagsmith-results.png" width="720" alt="Flagsmith's experiment page for the simulated run: '> 99% Winner Probability Confirmed. durable is outperforming Control by +55.1%. Consider rolling out durable to all users.' Exposures 451 for Control and 519 for durable, credible interval 32.1% to 78.1%.">
+
+*Flagsmith's experiment page for that run (self-hosted 2.290.0, simulated shoppers). The "winner" is only the events the stock SDK lost.*
+
 ### Live experiment
 
 The example shop runs this comparison as a real Flagsmith experiment with real people: the multivariate flag `event_delivery` puts each shopper on `stock` or `durable`, `purchase` is the primary metric, and `purchase_confirmed` is ground truth sent outside both delivery paths.

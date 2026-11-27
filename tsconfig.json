@@ -28,5 +28,6 @@
     "target": "ESNext",
     "verbatimModuleSyntax": true,
     "types": ["jest"]
-  }
+  },
+  "exclude": ["node_modules", "lib", "scripts"]
 }

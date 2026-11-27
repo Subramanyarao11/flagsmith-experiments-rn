@@ -86,14 +86,8 @@ export async function startSession(config: AppConfig): Promise<Session> {
 
   const cleanups: Array<() => void> = [];
   if (durable) {
-    cleanups.push(durable.attach(flagsmith));
-    cleanups.push(
-      NetInfo.addEventListener((state) => {
-        if (state.isConnected) {
-          durable.flush();
-        }
-      })
-    );
+    // Deliver as soon as the network returns, not only on the next launch.
+    cleanups.push(durable.attach(flagsmith, { netInfo: NetInfo }));
   }
 
   return {

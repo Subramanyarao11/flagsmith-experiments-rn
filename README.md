@@ -107,7 +107,7 @@ await flagsmith.init({
 durable.attach(flagsmith);
 ```
 
-Requires `@flagsmith/react-native` 12.5.0 or newer. JavaScript only, so it works in Expo Go, Expo development builds and bare React Native. Deliver right away when connectivity returns with NetInfo: `NetInfo.addEventListener((s) => s.isConnected && durable.flush())`.
+Requires `@flagsmith/react-native` 12.5.0 or newer. JavaScript only, so it works in Expo Go, Expo development builds and bare React Native. To deliver as soon as connectivity returns, pass NetInfo: `durable.attach(flagsmith, { netInfo: NetInfo })` (browsers use the `online` event without it).
 
 ### Use it in a web app
 
@@ -181,7 +181,7 @@ Then ask your agent, for example: "A/B test the checkout button copy, success is
 | Member | Description |
 | --- | --- |
 | `fetch` | Pass to `flagsmith.init({ fetch })`. Event uploads are persisted and acknowledged; every other request goes to the network. |
-| `attach(flagsmith, options?)` | Saves each event as soon as `trackEvent` or `getExperimentFlag` records it (write-through, on by default; `{ writeThrough: false }` turns it off), flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. Attach before the app keeps references to those methods. Returns a detach function that restores them. |
+| `attach(flagsmith, options?)` | Saves each event as soon as `trackEvent` or `getExperimentFlag` records it (write-through, on by default; `{ writeThrough: false }` turns it off), flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. With `{ netInfo }` (or the browser's `online` event), delivers as soon as connectivity returns. Attach before the app keeps references to those methods. Returns a detach function that restores them. |
 | `flush()` | Deliver the queue now, skipping any backoff wait. |
 | `setEnabled(boolean)` / `isEnabled()` | When disabled, event uploads go straight to the network, exactly like the stock SDK. |
 | `getQueuedEventCount()` | Events waiting in storage. |

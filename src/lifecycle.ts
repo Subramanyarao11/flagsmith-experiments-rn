@@ -39,3 +39,33 @@ export function watchAppState(
   });
   return () => subscription.remove();
 }
+
+/**
+ * Connectivity source. `@react-native-community/netinfo`'s default export
+ * fits: `addEventListener` calls back with the state and returns an
+ * unsubscribe function.
+ */
+export interface NetInfoLike {
+  addEventListener(
+    listener: (state: {
+      isConnected: boolean | null;
+      isInternetReachable?: boolean | null;
+    }) => void
+  ): () => void;
+}
+
+/** Calls `onOnline` each time connectivity comes back. Returns the unsubscribe function. */
+export function watchConnectivity(
+  netInfo: NetInfoLike,
+  onOnline: () => void
+): () => void {
+  let online: boolean | null = null;
+  return netInfo.addEventListener((state) => {
+    const next =
+      state.isConnected === true && state.isInternetReachable !== false;
+    if (next && online === false) {
+      onOnline();
+    }
+    online = next;
+  });
+}

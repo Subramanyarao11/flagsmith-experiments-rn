@@ -1,4 +1,8 @@
-import type { AppStateLike, AppStateStatusLike } from './lifecycle';
+import type {
+  AppStateLike,
+  AppStateStatusLike,
+  NetInfoLike,
+} from './lifecycle';
 
 /** The parts of `window` and `document` the browser lifecycle uses. */
 export interface PageLike {
@@ -67,4 +71,34 @@ const noLifecycle: AppStateLike = {
 export function defaultAppState(): AppStateLike {
   const page = currentPage();
   return page ? webAppState(page) : noLifecycle;
+}
+
+/** Connectivity from the browser's `online` and `offline` events. */
+export function webConnectivity(
+  page: PageLike | null = currentPage()
+): NetInfoLike | null {
+  if (!page) {
+    return null;
+  }
+  const win = page.window;
+  return {
+    addEventListener(listener) {
+      const onOnline = () => listener({ isConnected: true });
+      const onOffline = () => listener({ isConnected: false });
+      win.addEventListener('online', onOnline);
+      win.addEventListener('offline', onOffline);
+      const nav = (globalThis as { navigator?: { onLine?: boolean } })
+        .navigator;
+      listener({ isConnected: nav?.onLine ?? true });
+      return () => {
+        win.removeEventListener('online', onOnline);
+        win.removeEventListener('offline', onOffline);
+      };
+    },
+  };
+}
+
+/** In browsers, the `online` event; elsewhere, nothing unless passed in. */
+export function defaultConnectivity(): NetInfoLike | null {
+  return webConnectivity();
 }

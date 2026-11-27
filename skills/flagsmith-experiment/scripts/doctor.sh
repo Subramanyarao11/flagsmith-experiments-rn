@@ -216,6 +216,23 @@ $v"; else unresolved="$unresolved${unresolved:+,}$id"; fi
       fi
     fi
   fi
+
+  # Web SDK: events wait in memory until the next flush, so a closed tab loses
+  # them. Fine if a file flushes on pagehide/visibilitychange, or the package persists them.
+  if grep -q '"@flagsmith/flagsmith"[[:space:]]*:' "$app/package.json" &&
+    [ -n "$(src -lE 'enableEvents[[:space:]]*:[[:space:]]*true')" ]; then
+    flushed=""
+    for f in $(src -lE 'pagehide|visibilitychange'); do
+      grep -q 'flush' "$f" && flushed=$f
+    done
+    if [ -n "$flushed" ] || grep -q '@subramanyarao11/flagsmith-experiments-rn' "$app/package.json" ||
+      [ -n "$(src -l '@subramanyarao11/flagsmith-experiments-rn')" ]; then
+      pass
+    else
+      warn mobile:event-buffer-web "web SDK keeps events in memory for up to flushInterval; a closed tab loses them (flagsmith-js-client#445)" \
+        "lower eventProcessorConfig.flushInterval, and persist events with @subramanyarao11/flagsmith-experiments-rn: createDurableEvents({ storage: webStorage() }) (community package; add only on a yes)"
+    fi
+  fi
 fi
 
 printf 'SUMMARY %s fail, %s warn, %s pass%s\n' "$fails" "$warns" "$passes" "${facts:+: $facts}"

@@ -38,7 +38,7 @@ Then ask: "A/B test the checkout button copy: 'Add to cart' vs 'Buy now', succes
 | 3. Plan | `apply.sh --dry-run` | Prints the flag, keyed variants, metric, split and experiment it would create |
 | 4. Apply | `apply.sh` | After a yes, creates them (idempotent) and, with `--start`, starts the experiment, which locks the split |
 | 5. Instrument | | Proposes the smallest SDK diff (`enableEvents`, `identify`, `getExperimentFlag`, `trackEvent`), applied on a yes |
-| 6. Doctor | `doctor.sh` | Read-only: experiment status, variant keys, events, exposures, exact event names, sample ratio, and a scan of the app's code (stable user ID, event names, React Native's in-memory event buffer) |
+| 6. Doctor | `doctor.sh` | Read-only: experiment status, variant keys, events, exposures, exact event names, sample ratio, and a scan of the app's code (stable user ID, event names, the in-memory event buffer that a killed app or closed tab loses, in React Native and the web SDK) |
 | 7. Results and ship | `results.sh`, `ship.sh` | Per-variant numbers and a recommendation at a 95% threshold; after a yes, puts the winner on 100%, completes the experiment and makes the results final |
 
 `references/api.md` holds the endpoints and the known Flagsmith issues the scripts work around; `references/instrument.md` holds the SDK changes. `tests/doctor-app.sh` checks the app scan against `example/` and broken fixtures without a server.

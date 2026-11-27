@@ -64,6 +64,39 @@ export const track = (name: string) => flagsmith.trackEvent(name);
 EOF
 check no-identity 'SUMMARY 1 fail, 1 warn, 1 pass' 'not resolved: name' --app "$tmp/web" --event checkout
 
+# Web SDK with events and nothing that survives a closed tab.
+mkdir -p "$tmp/webtab/src"
+printf '%s\n' '{ "dependencies": { "@flagsmith/flagsmith": "12.6.0" } }' >"$tmp/webtab/package.json"
+cat >"$tmp/webtab/src/app.ts" <<'EOF'
+import flagsmith from '@flagsmith/flagsmith';
+const id = localStorage.getItem('uid') ?? 'u1';
+flagsmith.init({ environmentID: 'x', identity: id, enableEvents: true });
+export const buy = () => flagsmith.trackEvent('purchase');
+EOF
+check web-tab 'SUMMARY 0 fail, 1 warn, 3 pass' '^WARN mobile:event-buffer-web: web SDK keeps events in memory for up to flushInterval; a closed tab loses them \(flagsmith-js-client#445\) -> fix: .*flushInterval.*webStorage\(\)' \
+  --app "$tmp/webtab" --event purchase
+
+# The same app flushing when the page is hidden.
+cat >>"$tmp/webtab/src/app.ts" <<'EOF'
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flagsmith.flushEvents();
+});
+EOF
+check web-tab-flushed 'SUMMARY 0 fail, 0 warn, 4 pass' - --app "$tmp/webtab" --event purchase
+
+# Or persisting them with the package, as the WARN suggests.
+mkdir -p "$tmp/webpkg/src"
+printf '%s\n' '{ "dependencies": { "@flagsmith/flagsmith": "12.6.0", "@subramanyarao11/flagsmith-experiments-rn": "0.1.0" } }' >"$tmp/webpkg/package.json"
+cat >"$tmp/webpkg/src/app.ts" <<'EOF'
+import flagsmith from '@flagsmith/flagsmith';
+import { createDurableEvents, webStorage } from '@subramanyarao11/flagsmith-experiments-rn';
+const durable = createDurableEvents({ storage: webStorage() });
+const id = localStorage.getItem('uid') ?? 'u1';
+flagsmith.init({ environmentID: 'x', identity: id, enableEvents: true, fetch: durable.fetch });
+export const buy = () => flagsmith.trackEvent('purchase');
+EOF
+check web-package 'SUMMARY 0 fail, 0 warn, 4 pass' - --app "$tmp/webpkg" --event purchase
+
 # No Flagsmith SDK: app checks are skipped.
 check no-sdk 'SUMMARY 0 fail, 0 warn, 0 pass' 'app checks skipped' --app "$tmp" --event purchase
 

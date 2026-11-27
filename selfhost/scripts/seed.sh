@@ -12,7 +12,8 @@
 #   and one of:
 #   FLAGSMITH_API_KEY_<host>   an organisation Master API key, named the way the
 #                              Flagsmith CLI expects (localhost:8000 ->
-#                              FLAGSMITH_API_KEY_localhost_8000)
+#                              FLAGSMITH_API_KEY_localhost_8000, my-host.com ->
+#                              FLAGSMITH_API_KEY_my__host_com)
 #   FLAGSMITH_ADMIN_EMAIL and FLAGSMITH_ADMIN_PASSWORD
 #                              a dashboard user. On an instance with no users yet,
 #                              this user is created. A temporary Master API key is
@@ -35,8 +36,14 @@ export FLAGSMITH_API_URL
 ORG_NAME=${SEED_ORGANISATION:-Experiments}
 PROJECT_NAME=${SEED_PROJECT:-flagsmith-experiments-rn}
 ENV_NAME=${SEED_ENVIRONMENT:-Development}
-host=$(printf '%s' "$FLAGSMITH_API_URL" | sed 's#^[a-zA-Z]*://##; s#/.*##; s#[^A-Za-z0-9]#_#g')
-keyvar="FLAGSMITH_API_KEY_$host"
+# The CLI reads a host-scoped key variable for any host but Flagsmith Cloud.
+# Ask the CLI for its exact name (it names it when not logged in); otherwise
+# apply its rule: "-" becomes "__", any other punctuation becomes "_".
+keyvar=$(flagsmith auth status 2>&1 | grep -o 'FLAGSMITH_API_KEY_[A-Za-z0-9_]*' | head -n 1) || true
+if [ -z "$keyvar" ]; then
+  host=$(printf '%s' "$FLAGSMITH_API_URL" | sed 's#^[a-zA-Z]*://##; s#/.*##; s#-#__#g; s#[^A-Za-z0-9_]#_#g')
+  keyvar="FLAGSMITH_API_KEY_$host"
+fi
 
 say() { printf '%s\n' "$*"; }
 
@@ -99,6 +106,8 @@ else
   prefix=$(field "$mk" .prefix) || die "The temporary Master API key has no prefix"
   mkey=$(field "$mk" .key) || die "The temporary Master API key was not returned"
   export "$keyvar=$mkey"
+  fs organisation list >/dev/null ||
+    die "The Flagsmith CLI rejected the temporary key in \$$keyvar. Check: flagsmith auth status"
   trap 'json DELETE "api/v1/organisations/$org_id/master-api-keys/$prefix/" >/dev/null || say "WARN could not revoke temporary key $prefix"' EXIT
 fi
 [ -n "$org_id" ] || die "No organisation found"

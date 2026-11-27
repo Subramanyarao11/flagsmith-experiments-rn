@@ -10,7 +10,7 @@ jq -nc '{...}' | flagsmith api api/v1/environments/<env>/experiments/ -X POST --
 
 ## Credentials
 
-- `FLAGSMITH_API_URL` selects the instance. For any host other than `api.flagsmith.com`, the CLI ignores `FLAGSMITH_API_KEY` and reads a host-scoped variable: `http://localhost:8000` → `FLAGSMITH_API_KEY_localhost_8000`, `https://flags.example.com` → `FLAGSMITH_API_KEY_flags_example_com`. The error message names it.
+- `FLAGSMITH_API_URL` selects the instance. For any host other than `api.flagsmith.com`, the CLI ignores `FLAGSMITH_API_KEY` and reads a host-scoped variable: `http://localhost:8000` → `FLAGSMITH_API_KEY_localhost_8000`, `https://flags.example.com` → `FLAGSMITH_API_KEY_flags_example_com`, `https://my-flags.example.com` → `FLAGSMITH_API_KEY_my__flags_example_com` (a hyphen becomes a double underscore). The error message names it; trust it over this rule.
 - The key must be an organisation Master API key (or `flagsmith login`). A dashboard user token is rejected as a "legacy user authtoken".
 - `flagsmith auth status --jq .kind` shows which credential is in use.
 

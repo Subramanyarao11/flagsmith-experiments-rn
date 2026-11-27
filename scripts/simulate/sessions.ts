@@ -68,21 +68,29 @@ const MIX: Record<Exit, number> = {
 };
 const RUN_ID = flag('run-id', Date.now().toString(36));
 
-// Seeded PRNG (mulberry32) so a run can be repeated.
+// Seeded PRNG (mulberry32). Each shopper gets its own stream derived from the
+// seed and its index, so their choices do not depend on how concurrent
+// sessions interleave, and a run can be repeated.
+type Random = () => number;
 /* eslint-disable no-bitwise */
-let state = SEED >>> 0;
-const random = () => {
-  state = (state + 0x6d2b79f5) >>> 0;
-  let t = state;
-  t = Math.imul(t ^ (t >>> 15), t | 1);
-  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+const seededRandom = (seed: number): Random => {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 };
+const shopperRandom = (index: number): Random =>
+  seededRandom(Math.imul(SEED, 0x9e3779b1) ^ Math.imul(index + 1, 0x85ebca6b));
 /* eslint-enable no-bitwise */
-const between = (min: number, max: number) => min + random() * (max - min);
+const between = (random: Random, min: number, max: number) =>
+  min + random() * (max - min);
 const sleep = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(() => resolve(), ms));
-const pickExit = (): Exit => {
+const pickExit = (random: Random): Exit => {
   const total = Object.values(MIX).reduce((a, b) => a + b, 0);
   let roll = random() * total;
   for (const [exit, weight] of Object.entries(MIX) as Array<[Exit, number]>) {
@@ -242,9 +250,10 @@ async function countQueuedPurchases(storage: StorageAdapter) {
 
 async function runShopper(index: number) {
   const identifier = `sim_${RUN_ID}_${index}`;
-  const exit = pickExit();
+  const random = shopperRandom(index);
+  const exit = pickExit(random);
   const buys = random() < BUY_RATE;
-  const browseMs = between(BROWSE_MIN_S * 1000, BROWSE_MAX_S * 1000);
+  const browseMs = between(random, BROWSE_MIN_S * 1000, BROWSE_MAX_S * 1000);
   const device = new Device();
 
   // Probe: read the variant without recording an exposure.
@@ -301,18 +310,18 @@ async function runShopper(index: number) {
       await sleep(1000);
       break;
     case 'swipe':
-      await sleep(between(1000, 6000));
+      await sleep(between(random, 1000, 6000));
       lifecycle.emit('inactive');
       await sleep(300);
       break;
     case 'suspend':
-      await sleep(between(1000, 4000));
+      await sleep(between(random, 1000, 4000));
       lifecycle.emit('background');
       await sleep(500);
       break;
     case 'offline':
       device.online = false;
-      await sleep(between(2000, 8000));
+      await sleep(between(random, 2000, 8000));
       lifecycle.emit('inactive');
       await sleep(300);
       break;
@@ -332,7 +341,7 @@ async function runShopper(index: number) {
   }
   if (relaunches) {
     device.online = true;
-    await sleep(between(1000, 3000));
+    await sleep(between(random, 1000, 3000));
     if (durable) {
       const relaunched = new AppProcess(device);
       const next = createDurableEvents({

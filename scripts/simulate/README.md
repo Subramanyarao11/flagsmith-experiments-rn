@@ -34,21 +34,34 @@ The simulated identities (`sim_<run-id>_<n>`) enter the experiment like real use
 
 ## Example result
 
-400 shoppers, seed 11, self-hosted Flagsmith 2.290.0, `@flagsmith/react-native` 12.6.0, 27 Nov 2026:
+1,000 shoppers (`--shoppers 1000 --concurrency 80 --seed 29`), self-hosted Flagsmith 2.290.0, `@flagsmith/react-native` 12.6.0, 27 Nov 2026. One session failed to start and is not counted.
 
 | Variant | Shoppers | Exposures recorded | Purchases (truth) | Purchases recorded | Still queued on device | Purchases lost |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| stock | 206 | 193 (93.7%) | 116 | 59 | 0 | 49.1% |
-| durable | 194 | 194 (100.0%) | 117 | 109 | 8 | 0.0% |
+| stock | 480 | 451 (94.0%) | 283 | 157 | 0 | 44.5% |
+| durable | 519 | 519 (100.0%) | 306 | 282 | 24 | 0.0% |
 
 | How they left | stock | durable |
 | --- | ---: | ---: |
-| stays 15 s, then backgrounds and is closed | 36/36 | 43/43 |
-| swiped away 1–6 s after buying | 14/41 | 45/45 |
-| backgrounded 1–4 s after buying, then suspended and killed | 9/19 | 14/14 |
-| offline at checkout, swiped away 2–8 s later | 0/20 | 7/15 |
+| stays 15 s, then backgrounds and is closed | 101/101 | 116/116 |
+| swiped away 1–6 s after buying | 37/90 | 97/97 |
+| backgrounded 1–4 s after buying, then suspended and killed | 19/55 | 48/48 |
+| offline at checkout, swiped away 2–8 s later | 0/37 | 21/45 |
 
 "Still queued" purchases are saved on devices that had not reopened the app when the run ended; they are sent on the next launch.
+
+### What Flagsmith concluded
+
+The same run, analysed by Flagsmith Experimentation (experiment results after a refresh):
+
+| Metric | stock | durable | Flagsmith's result for durable |
+| --- | ---: | ---: | --- |
+| `purchase`, as recorded by the SDK | 158 from 451 exposed | 282 from 519 exposed | lift +55% (interval +32% to +78%), chance to win > 99.99% |
+| `purchase_confirmed`, ground truth | 269 from 451 exposed | 306 from 519 exposed | lift −1% (interval −11% to +9%), chance to win 41% |
+
+Shoppers bought equally in both groups, but the experiment declares a decisive winner on recorded purchases, because the stock SDK lost them. Exposures are skewed too: 451 against 519 on a 50/50 split is a sample ratio mismatch (chi-square p = 0.03), which Flagsmith did not report (`srm_p_value` was null, [Flagsmith#9128](https://github.com/Flagsmith/flagsmith/issues/9128)). The server counted one more stock purchase than the simulator saw acknowledged, most likely a request that succeeded after its response was lost when the app was killed.
+
+Each shopper draws from its own random stream derived from the seed and its index, so the same seed gives the same shoppers. Variant assignment comes from Flagsmith and depends on the run ID.
 
 ## What this does and does not show
 

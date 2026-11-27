@@ -19,9 +19,9 @@
       "repository": "https://github.com/Subramanyarao11/flagsmith-experiments-rn",
       "keywords": ["flagsmith", "experiment", "ab-testing", "feature-flags", "react-native"],
       "category": "development",
-      "source": "./",
+      "source": "./skills/flagsmith-experiment",
       "strict": false,
-      "skills": ["./skills/flagsmith-experiment"]
+      "skills": ["./"]
     }
   ]
 }

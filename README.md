@@ -10,19 +10,29 @@ On a phone, the app usually is not still running. People buy something and swipe
 
 ## Measured
 
-`yarn simulate` runs simulated shoppers against a real self-hosted Flagsmith with the real SDK, half on the stock SDK and half on this package. Everyone buys at the same rate; only how they leave the app differs. 400 shoppers, Flagsmith 2.290.0, SDK 12.6.0:
+`yarn simulate` runs simulated shoppers against a real self-hosted Flagsmith with the real SDK, half on the stock SDK and half on this package. Everyone buys at the same rate; only how they leave the app differs. 1,000 shoppers, Flagsmith 2.290.0, SDK 12.6.0:
 
-![Purchases recorded by Flagsmith, by how the shopper left the app: the stock SDK records 34% of purchases from shoppers who swipe the app away soon after buying and none from shoppers who were offline, while the package records or saves all of them.](docs/purchases-recorded.svg)
+![Purchases recorded by Flagsmith, by how the shopper left the app: the stock SDK records 41% of purchases from shoppers who swipe the app away soon after buying and none from shoppers who were offline, while the package records or saves all of them.](docs/purchases-recorded.svg)
 
 | How the shopper left the app | Stock SDK: purchases recorded | With this package |
 | --- | ---: | ---: |
-| Stayed 15 s, then backgrounded | 36 / 36 | 43 / 43 |
-| Swiped away 1–6 s after buying | **14 / 41** | **45 / 45** |
-| Backgrounded 1–4 s after buying, then suspended and killed | **9 / 19** | **14 / 14** |
-| Offline at checkout, swiped away 2–8 s later | **0 / 20** | 7 / 15, and 8 saved on the phone for its next launch |
-| **All shoppers** | **59 / 116 (49% lost)** | **109 / 117, 8 pending, 0 lost** |
+| Stayed 15 s, then backgrounded | 101 / 101 | 116 / 116 |
+| Swiped away 1–6 s after buying | **37 / 90** | **97 / 97** |
+| Backgrounded 1–4 s after buying, then suspended and killed | **19 / 55** | **48 / 48** |
+| Offline at checkout, swiped away 2–8 s later | **0 / 37** | 21 / 45, and 24 saved on the phone for its next launch |
+| **All shoppers** | **157 / 283 (44% lost)** | **282 / 306, 24 pending, 0 lost** |
 
-The stock group also lost 6% of its exposures, which skews the experiment's sample ratio. The overall rate depends on how many people leave each way; the per-row numbers do not. Method and caveats: [`scripts/simulate/README.md`](scripts/simulate/README.md).
+The overall rate depends on how many people leave each way; the per-row numbers do not. Method and caveats: [`scripts/simulate/README.md`](scripts/simulate/README.md).
+
+**What Flagsmith concluded from the same run.** Shoppers bought equally in both groups, and Flagsmith's own analysis agrees on the ground-truth metric. On the purchases the SDK recorded, it declares a decisive winner:
+
+| Metric | Stock SDK | With this package | Flagsmith's result |
+| --- | ---: | ---: | --- |
+| `purchase`, as recorded by the SDK | 158 | 282 | **+55% lift** (interval +32% to +78%), **> 99.99% chance to win** |
+| `purchase_confirmed`, ground truth | 269 | 306 | −1% lift (interval −11% to +9%), 41% chance to win: no real difference |
+| Shoppers counted as exposed | 451 of 480 | 519 of 519 | a 50/50 split counted as 451 vs 519: sample ratio mismatch, p = 0.03 |
+
+In other words, with the stock SDK on mobile, an experiment can pick a winner, or miss one, because of how people close the app.
 
 ### Live experiment
 
@@ -34,7 +44,7 @@ The example shop runs this comparison as a real Flagsmith experiment with real p
 
 | Path | What it is | Track |
 | --- | --- | --- |
-| [`src/`](src) | `@subramanyarao11/flagsmith-experiments-rn`: persists every event batch before acknowledging it to the SDK, then delivers with retries | 03 |
+| [`src/`](src) | `@subramanyarao11/flagsmith-experiments-rn`: persists every event batch before acknowledging it to the SDK, then delivers with retries; plus a React hook and debug panel | 03 |
 | [`example/`](example) | Expo shop app running the live experiment, also deployable as a web app | 01, 03 |
 | [`skills/flagsmith-experiment/`](skills/flagsmith-experiment) | Agent Skill: preflight, plan, apply, instrument, doctor, results, ship, with a human approving every change | 04, 02 |
 | [`selfhost/`](selfhost) | Docker Compose, a Render Blueprint and an idempotent seed script for self-hosted Flagsmith with Experimentation | 03 |
@@ -55,12 +65,13 @@ Without Flagsmith there is nothing to measure: no assignment, no exposures, no r
 | Criterion | Evidence |
 | --- | --- |
 | Use of Flagsmith | Self-hosted Experimentation, a multivariate flag driving the app, CLI-based skill, SDK integration (above) |
-| Impact | The stock SDK lost about half of purchases from shoppers who left soon after buying; with the package, none |
+| Impact | The stock SDK lost 44% of purchases in a 1,000-shopper run and skewed the sample ratio; with the package, none were lost. Flagsmith's own analysis shows a +55% "lift" that is purely lost events |
 | Creativity | An experiment whose subject is the reliability of experiments; mobile-specific checks no other tool makes |
 | Track 01: real test | Live experiment with ground truth, guardrail metric and sample-ratio check; simulator for a controlled measurement |
 | Track 03: open source | Self-hosted, Render Blueprint, seed script, reusable npm package with an Expo example |
 | Track 04: whole job, safely | Seven steps from request to shipped winner; dry-run plans, no `--yes`, production needs the exact environment name |
-| Track 04: token efficiency | <!-- Filled in from the with/without-skill comparison. --> |
+| Track 04: token efficiency | Diagnosing a broken experiment: 1,588 output tokens with the skill against 5,054 without, and the skill found more ([method and full table](skills/flagsmith-experiment/README.md#token-use)) |
+| Developer tools | `<ExperimentDebugPanel />` and `useDurableEvents()` show assignment and queue activity in the app without recording exposures; the skill's doctor checks an app's code with no server |
 
 ## Quick start
 
@@ -116,7 +127,10 @@ When it works, the shop shows a backpack and **Buy now**; **Show experiment deta
 ### Use the Agent Skill
 
 ```sh
-cp -R skills/flagsmith-experiment ~/.claude/skills/
+claude plugin marketplace add Subramanyarao11/flagsmith-experiments-rn
+claude plugin install flagsmith-experiment@flagsmith-experiments-rn
+# or, for other agents:
+npx skills add Subramanyarao11/flagsmith-experiments-rn --skill flagsmith-experiment
 ```
 
 Then ask your agent, for example: "A/B test the checkout button copy, success is the purchase event." Details: [`skills/flagsmith-experiment/README.md`](skills/flagsmith-experiment/README.md).
@@ -141,6 +155,18 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 **Limits:** events still in the SDK's memory when the app is killed outright are lost; a 1 s `flushInterval` and `attach()` keep that window to about a second. Delivery happens while the app runs; there is no background task.
 
+### React
+
+The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)`, which returns the queued event count, recent queue events and whether durable delivery is on, and `<ExperimentDebugPanel />`, which shows the shopper's variant, whether they are in the experiment, the delivery mode and the queue, with a **Deliver now** button. The panel reads the assignment from `flagsmith.getState()` and never calls `getExperimentFlag()`, so showing it records no exposures.
+
+```tsx
+import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';
+
+<ExperimentDebugPanel durable={durable} flagsmith={flagsmith} flagName="checkout_button" identity={userId} />;
+```
+
+Pass `durable={null}` for users on the stock SDK.
+
 ## Things we learned about Flagsmith
 
 Found while building, and handled by the skill or the setup:
@@ -150,6 +176,8 @@ Found while building, and handled by the skill or the setup:
 - `srm_p_value` can be null ([Flagsmith#9128](https://github.com/Flagsmith/flagsmith/issues/9128)); the doctor computes its own chi-square test.
 - With Postgres JIT on, self-hosted SDK requests can take ~3 s and events time out ([Flagsmith#9132](https://github.com/Flagsmith/flagsmith/issues/9132)); our Compose file turns JIT off.
 - The CLI reads a host-scoped key variable for self-hosted instances, and a hyphen in the host becomes a double underscore.
+- `getExperimentFlag()` deduplicates exposures only until the next flush, so calling it on every render records an exposure after each flush. Call it once when the screen opens; read later values with `getState()` or `getValue()`.
+- Self-hosted Flagsmith without a licence allows one project per organisation; the seed script says so and how to proceed.
 
 ## Contributing
 

@@ -1,19 +1,31 @@
 #!/bin/sh
-# Read-only health check of a running Flagsmith experiment.
-# Usage: doctor.sh <feature> [--refresh]
+# Read-only health check of a Flagsmith experiment and the app sending its events.
+# Usage: doctor.sh <feature> [--refresh] [--app DIR]
 #   --refresh  ask Flagsmith to recompute exposures and results first
 #              (allowed about once every 5 minutes; changes no configuration)
-# Prints one line per check: PASS, WARN or FAIL with the fix. Exits 1 on FAIL.
+#   --app DIR  the app's source folder to scan (default: current folder)
+# Prints only WARN and FAIL lines, each with its fix, then one SUMMARY line.
+# Exits 1 when a check fails.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-[ $# -ge 1 ] || die "usage: doctor.sh <feature> [--refresh]"
-feature=$1 refresh=no
-[ "${2:-}" = --refresh ] && refresh=yes
+[ $# -ge 1 ] || die "usage: doctor.sh <feature> [--refresh] [--app DIR]"
+feature=$1; shift
+refresh=no app=.
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --refresh) refresh=yes ;;
+    --app) app=$2; shift ;;
+    *) die "unknown option $1" ;;
+  esac
+  shift
+done
 ctx
 
-fails=0
+fails=0 warns=0 passes=0 facts=""
 fail() { line FAIL "$@"; fails=$((fails + 1)); }
+warn() { line WARN "$@"; warns=$((warns + 1)); }
+pass() { passes=$((passes + 1)); [ -z "${1:-}" ] || facts="$facts${facts:+; }$1"; }
 
 fid=$(fs feature get "$feature" --jq .id) || die "flag $feature not found in project $PROJECT_NAME"
 ex=$(experiment_for "$fid")
@@ -21,53 +33,52 @@ ex=$(experiment_for "$fid")
 xid=${ex%% *}
 x=$(fs api "$EB/experiments/$xid/") || die "cannot read experiment $xid"
 
-# 1. Status
+# Server side -----------------------------------------------------------------
 status=$(printf '%s' "$x" | jq -r .status)
 case "$status" in
-  running) line PASS experiment "$xid \"$(printf '%s' "$x" | jq -r .name)\" is running" ;;
+  running) pass "experiment $xid running" ;;
   created) fail experiment "$xid is created but not started, so nobody is enrolled" "flagsmith api $EB/experiments/$xid/start/ -X POST (after approval)" ;;
-  *) line WARN experiment "$xid is $status; no new exposures are recorded" ;;
+  *) warn experiment "$xid is $status; no new exposures are recorded" ;;
 esac
 
-# 2. Every variant in the split has a key
 nokey=$(printf '%s' "$x" | jq -r '[.experiment_rollout.multivariate_feature_state_values[].multivariate_feature_option] as $in
   | [.feature.multivariate_options[] | select((.id as $i | $in | index($i)) and ((.key // "") == "")) | "\(.id)=\(.string_value // .integer_value // .boolean_value)"] | join(", ")')
 if [ -n "$nokey" ]; then
   fail variant-keys "variants without a key: $nokey; Flagsmith then counts no exposures for any arm, and exposures sent meanwhile stay uncounted" \
     "add a key to each (references/api.md#variant-key); it applies immediately"
 else
-  line PASS variant-keys "$(printf '%s' "$x" | jq -r '[.feature.multivariate_options[].key // empty] | "control, " + join(", ")')"
+  pass
 fi
 
-# 3. Events arriving
 wh=$(fs api "$EB/warehouse-connections/" --jq '[.[] | select(.status == "connected")] | first // empty
-  | "\(.id) \(.warehouse_type) \(.total_events_received // 0) \(.last_event_received_at // "never")"') || wh=""
+  | "\(.id) \(.total_events_received // 0)"') || wh=""
 names=""
 if [ -z "$wh" ]; then
   fail events "no connected warehouse, so the events endpoint rejects SDK events" "run scripts/preflight.sh for the exact fix"
 else
   set -- $wh
-  if [ "$3" -gt 0 ]; then
-    line PASS events "$3 received, last at $4"
+  if [ "$2" -gt 0 ]; then
+    pass "$2 events"
   else
     fail events "none received yet" "init the SDK with enableEvents: true (and eventProcessorConfig.eventsApiUrl when self-hosted), identify() the user, then use the app"
   fi
   names=$(fs api "$EB/warehouse-connections/$1/events/" --jq '.events[]') || names=""
 fi
 
-# 4. Exposure events
 if printf '%s\n' "$names" | grep -qx '\$flag_exposure'; then
-  line PASS exposure-events "\$flag_exposure received in this environment"
+  pass
 else
   fail exposure-events "no \$flag_exposure events" "read the flag with flagsmith.getExperimentFlag('$feature') after identify(), not getValue/hasFeature"
 fi
 
-# 5. Metric event names match what arrives, exactly
+events=""
 for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
   m=$(fs api "$EB/experiment-metrics/$mid/" --jq '"\(.name)\t\(.definition.event)"') || continue
   mname=$(printf '%s' "$m" | cut -f1) mev=$(printf '%s' "$m" | cut -f2)
+  events="$events$mev
+"
   if printf '%s\n' "$names" | grep -qxF -- "$mev"; then
-    line PASS "metric:$mname" "event \"$mev\" received"
+    pass
   elif near=$(printf '%s\n' "$names" | grep -ixF -- "$mev" | head -1) && [ -n "$near" ]; then
     fail "metric:$mname" "metric counts \"$mev\" but the app sends \"$near\" (names are case-sensitive; unmatched events are dropped)" \
       "change the app to trackEvent('$mev'), or create a metric for \"$near\""
@@ -77,10 +88,9 @@ for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
   fi
 done
 
-# 6. Exposures per variant, 7. sample ratio
 if [ "$refresh" = yes ]; then
-  fs api "$EB/experiments/$xid/exposures/refresh/" -X POST >/dev/null || line WARN refresh "exposures refresh refused (limit: about once per 5 minutes)"
-  fs api "$EB/experiments/$xid/results/refresh/" -X POST >/dev/null || line WARN refresh "results refresh refused (limit: about once per 5 minutes)"
+  fs api "$EB/experiments/$xid/exposures/refresh/" -X POST >/dev/null || warn refresh "refused (limit: about once per 5 minutes); using the last computed numbers"
+  fs api "$EB/experiments/$xid/results/refresh/" -X POST >/dev/null || true
   i=0
   while [ $i -lt 20 ]; do
     pending=$(fs api "$EB/experiments/$xid/exposures/" --jq '.exposures | (.as_of // "") < (.refresh_requested_at // "")') || pending=false
@@ -89,37 +99,93 @@ if [ "$refresh" = yes ]; then
     i=$((i + 1))
   done
 fi
-expo=$(fs api "$EB/experiments/$xid/exposures/" --jq '.exposures.payload // empty | [.timeseries.points[].new_identities | to_entries[]]
-  | group_by(.key) | map({key: .[0].key, value: (map(.value) | add)}) | from_entries') || expo=""
+expo=$(exposures_of "$xid") || expo=""
 if [ -z "$expo" ]; then
-  line WARN exposures "not computed yet" "rerun with --refresh"
+  warn exposures "not computed yet" "rerun with --refresh"
 else
-  split=$(printf '%s' "$x" | jq -c '.feature.multivariate_options as $o | .experiment_rollout.multivariate_feature_state_values
-    | map(. as $v | {key: ($o[] | select(.id == $v.multivariate_feature_option) | .key // "unkeyed-\(.id)"), value: .percentage_allocation})
-    | from_entries | . + {control: (100 - (to_entries | map(.value) | add))}')
+  split=$(split_of "$x")
   zero=$(jq -rn --argjson s "$split" --argjson e "$expo" '[$s | keys[] | select(($e[.] // 0) == 0)] | join(", ")')
   counts=$(jq -rn --argjson s "$split" --argjson e "$expo" '[$s | keys[] | "\(.)=\($e[.] // 0)"] | join(" ")')
   if [ -n "$zero" ]; then
-    fail exposures "$counts; no exposures for: $zero" "check that users in every variant reach the getExperimentFlag call"
+    fail exposures "$counts; none for: $zero" "check that users in every variant reach the getExperimentFlag call"
   else
-    line PASS exposures "$counts"
+    pass "exposures $counts"
   fi
-  srm=$(fs api "$EB/experiments/$xid/results/" --jq '.results.payload.srm_p_value // empty') || srm=""
-  # Without a server p-value: chi-square against the configured split, p < 0.001.
-  verdict=$(jq -rn --argjson s "$split" --argjson e "$expo" --arg p "$srm" '
-    ($s | keys) as $k | ([$k[] | $e[.] // 0] | add) as $n
-    | if $n < 100 then "WARN too few exposures to judge (n=\($n))"
-      elif $p != "" then (if ($p | tonumber) < 0.001 then "FAIL p=\($p)" else "PASS p=\($p)" end)
-      else ([$k[] | (($e[.] // 0) - $n * $s[.] / 100) as $d | $d * $d / ($n * $s[.] / 100)] | add) as $chi
-        | ([10.83, 13.82, 16.27, 18.47, 20.52][($k | length) - 2] // 20.52) as $crit
-        | if $chi > $crit then "FAIL chi2=\($chi * 100 | round / 100)" else "PASS chi2=\($chi * 100 | round / 100)" end
-      end')
-  case "$verdict" in
-    FAIL*) fail sample-ratio "${verdict#FAIL } vs the configured split: assignment or exposure logging is biased" \
+  p=$(fs api "$EB/experiments/$xid/results/" --jq '.results.payload.srm_p_value // empty') || p=""
+  v=$(srm "$split" "$expo" "$p")
+  case "$v" in
+    FAIL*) fail sample-ratio "${v#FAIL } vs the configured split: assignment or exposure logging is biased" \
       "make sure every variant calls getExperimentFlag the same way and nothing filters users per variant" ;;
-    PASS*) line PASS sample-ratio "${verdict#PASS } (split $(printf '%s' "$split" | jq -r 'to_entries | map("\(.key) \(.value)%") | join(", ")'))" ;;
-    *) line WARN sample-ratio "${verdict#WARN }" ;;
+    PASS*) pass "sample ratio ${v#PASS }" ;;
+    *) warn sample-ratio "${v#WARN }" ;;
   esac
 fi
 
+# App code (static scan of $app; heuristics, so WARN where unsure) -------------
+src() { # src <grep args>: grep the app's own JS/TS sources
+  find "$app" \( -name node_modules -o -name .git -o -name dist -o -name build -o -name .expo \
+    -o -name ios -o -name android -o -name coverage -o -name .claude -o -name .agents \) -prune -o \
+    -type f \( -name '*.ts' -o -name '*.tsx' -o -name '*.js' -o -name '*.jsx' \) ! -name '*.d.ts' \
+    -exec grep "$@" {} + 2>/dev/null || true
+}
+if [ ! -f "$app/package.json" ] || [ -z "$(src -lE "from ['\"](flagsmith|@flagsmith/[a-z-]+)['\"]|require\(['\"](flagsmith|@flagsmith/)")" ]; then
+  facts="$facts${facts:+; }app checks skipped (no Flagsmith SDK in $app; pass --app)"
+else
+  rn=no
+  grep -Eq '"(react-native|expo)"[[:space:]]*:' "$app/package.json" && rn=yes
+
+  if [ -n "$(src -lE 'enableEvents[[:space:]]*:[[:space:]]*true')" ]; then pass; else
+    fail app:enable-events "no enableEvents: true in flagsmith.init, so exposures and trackEvent are not sent" "add it to the existing init (references/instrument.md)"
+  fi
+
+  ids=$(src -nE '\.identify\(')
+  if [ -z "$ids" ]; then
+    fail app:identify "no identify() call; anonymous users are never enrolled or counted" "call flagsmith.identify(<stable user id>) after sign-in, before the flag is read"
+  else
+    bad=""
+    for f in $(printf '%s\n' "$ids" | cut -d: -f1 | sort -u); do
+      if grep -Eq 'Math\.random|randomUUID|uuidv4\(|uuid\(\)|v4\(\)|nanoid\(|Date\.now\(\)' "$f" &&
+        ! grep -Eiq 'AsyncStorage|SecureStore|MMKV|getItem|setItem|localStorage|Keychain|storage\.' "$f"; then
+        bad="$bad${bad:+, }${f#"$app"/}"
+      fi
+    done
+    if [ -n "$bad" ]; then
+      fail app:identity "$bad identifies with an ID generated at runtime and never stored, so every launch is a new user (inflated exposures, users switching variants)" \
+        "identify with the signed-in user's ID, or store the generated ID once (AsyncStorage/SecureStore) and reuse it"
+    else
+      pass
+    fi
+  fi
+
+  sent=$(src -ohE "trackEvent\([[:space:]]*['\"\`][^'\"\`]+" | sed -E "s/.*['\"\`]//" | sort -u)
+  for mev in $events; do
+    if printf '%s\n' "$sent" | grep -qxF -- "$mev"; then
+      pass
+    elif near=$(printf '%s\n' "$sent" | grep -ixF -- "$mev" | head -1) && [ -n "$near" ]; then
+      fail "app:event:$mev" "the code sends trackEvent('$near') but the metric counts \"$mev\"; Flagsmith drops it silently" "rename it to '$mev' in the code"
+    else
+      warn "app:event:$mev" "no trackEvent('$mev') in the code (sent: $(printf '%s' "$sent" | paste -sd, - || true))" "add it where the conversion happens, or check by hand if the name is built at runtime"
+    fi
+  done
+
+  if [ "$rn" = yes ]; then
+    if grep -q '@subramanyarao11/flagsmith-experiments-rn' "$app/package.json" && [ -n "$(src -l createDurableEvents)" ]; then
+      pass
+    else
+      flushed=""
+      for f in $(src -lE 'AppState'); do
+        grep -Eq 'flushEvents\(|flagsmith\.close\(' "$f" && flushed=$f
+      done
+      if [ -n "$flushed" ]; then
+        warn mobile:event-buffer "${flushed#"$app"/} flushes on background, but unsent events stay in memory and are lost if the app is killed or offline" \
+          "for events that survive, suggest @subramanyarao11/flagsmith-experiments-rn (community package; add only on a yes)"
+      else
+        warn mobile:event-buffer "React Native app with the stock in-memory event buffer and no flush on background: events are lost when the app is killed, backgrounded or offline" \
+          "suggest @subramanyarao11/flagsmith-experiments-rn (community package, persists and redelivers; add only on a yes)"
+      fi
+    fi
+  fi
+fi
+
+printf 'SUMMARY %s fail, %s warn, %s pass%s\n' "$fails" "$warns" "$passes" "${facts:+: $facts}"
 [ "$fails" -eq 0 ] || exit 1

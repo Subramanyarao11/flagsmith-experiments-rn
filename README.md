@@ -1,22 +1,92 @@
-# @subramanyarao11/flagsmith-experiments-rn
+# flagsmith-experiments-rn
 
-Durable experiment events for Flagsmith in React Native: events survive app kills, backgrounding and offline sessions. Community package, not affiliated with Flagsmith.
+Reliable Flagsmith experiments on mobile. A React Native package that stops experiment events from being lost when people close the app, an Agent Skill that runs a whole experiment with the Flagsmith CLI, and a self-hosted starter to try both. Community project, not affiliated with Flagsmith.
 
-## Why
+**Try it:** the [live shop](https://flagsmith-experiments-rn.onrender.com) runs the experiment below against a self-hosted Flagsmith. Buy something, then close the tab.
 
-The official `@flagsmith/react-native` SDK buffers experiment events (exposures and conversions) in memory and sends them every 10 seconds. Since 12.5.0 it retries failed batches, but only while the app is still running. If the app is killed or suspended before a batch reaches the server, those events are gone, and your experiment results under-count whatever happened right before people left the app.
+## The problem
 
-This package hands the SDK a `fetch` that writes each event batch to storage before acknowledging it, then delivers the queue with retries: on the next request, when the app returns to the foreground, and on the next launch.
+Flagsmith Experimentation decides a winner from two kinds of events: an exposure when someone sees a variant, and a conversion when they do the thing you care about. The official `@flagsmith/react-native` SDK (12.6.0) keeps both in memory and sends them every 10 seconds. Since 12.5.0 it retries failed batches, but only while the app is still running.
 
-## Installation
+On a phone, the app usually is not still running. People buy something and swipe the app away, switch to another app and get suspended, or lose signal at checkout. Every event still in memory at that moment is gone, so the experiment under-counts exactly the moments you are testing. The same gap was reported for the web SDK during this hackathon ([flagsmith-js-client#445](https://github.com/Flagsmith/flagsmith-js-client/issues/445)).
+
+## Measured
+
+`yarn simulate` runs simulated shoppers against a real self-hosted Flagsmith with the real SDK, half on the stock SDK and half on this package. Everyone buys at the same rate; only how they leave the app differs. 1,000 shoppers, Flagsmith 2.290.0, SDK 12.6.0:
+
+![Purchases recorded by Flagsmith, by how the shopper left the app: the stock SDK records 41% of purchases from shoppers who swipe the app away soon after buying and none from shoppers who were offline, while the package records or saves all of them.](docs/purchases-recorded.svg)
+
+| How the shopper left the app | Stock SDK: purchases recorded | With this package |
+| --- | ---: | ---: |
+| Stayed 15 s, then backgrounded | 101 / 101 | 116 / 116 |
+| Swiped away 1–6 s after buying | **37 / 90** | **97 / 97** |
+| Backgrounded 1–4 s after buying, then suspended and killed | **19 / 55** | **48 / 48** |
+| Offline at checkout, swiped away 2–8 s later | **0 / 37** | 21 / 45, and 24 saved on the phone for its next launch |
+| **All shoppers** | **157 / 283 (44% lost)** | **282 / 306, 24 pending, 0 lost** |
+
+The overall rate depends on how many people leave each way; the per-row numbers do not. Method and caveats: [`scripts/simulate/README.md`](scripts/simulate/README.md).
+
+**What Flagsmith concluded from the same run.** Shoppers bought equally in both groups, and Flagsmith's own analysis agrees on the ground-truth metric. On the purchases the SDK recorded, it declares a decisive winner:
+
+| Metric | Stock SDK | With this package | Flagsmith's result |
+| --- | ---: | ---: | --- |
+| `purchase`, as recorded by the SDK | 158 | 282 | **+55% lift** (interval +32% to +78%), **> 99.99% chance to win** |
+| `purchase_confirmed`, ground truth | 269 | 306 | −1% lift (interval −11% to +9%), 41% chance to win: no real difference |
+| Shoppers counted as exposed | 451 of 480 | 519 of 519 | a 50/50 split counted as 451 vs 519: sample ratio mismatch, p = 0.03 |
+
+In other words, with the stock SDK on mobile, an experiment can pick a winner, or miss one, because of how people close the app.
+
+<img src="docs/flagsmith-results.png" width="720" alt="Flagsmith's experiment page for the simulated run: '> 99% Winner Probability Confirmed. durable is outperforming Control by +55.1%. Consider rolling out durable to all users.' Exposures 451 for Control and 519 for durable, credible interval 32.1% to 78.1%.">
+
+*Flagsmith's experiment page for that run (self-hosted 2.290.0, simulated shoppers). The "winner" is only the events the stock SDK lost.*
+
+### Live experiment
+
+The example shop runs this comparison as a real Flagsmith experiment with real people: the multivariate flag `event_delivery` puts each shopper on `stock` or `durable`, `purchase` is the primary metric, and `purchase_confirmed` is ground truth sent outside both delivery paths.
+
+<!-- Filled in on 29 Nov from the Flagsmith results page: shoppers per variant, purchase vs purchase_confirmed per variant, win probability and interval, sample ratio. -->
+
+## What is in this repository
+
+| Path | What it is | Track |
+| --- | --- | --- |
+| [`src/`](src) | `@subramanyarao11/flagsmith-experiments-rn`: persists every event batch before acknowledging it to the SDK, then delivers with retries; plus a React hook and debug panel | 03 |
+| [`example/`](example) | Expo shop app running the live experiment, also deployable as a web app | 01, 03 |
+| [`skills/flagsmith-experiment/`](skills/flagsmith-experiment) | Agent Skill: preflight, plan, apply, instrument, doctor, results, ship, with a human approving every change | 04, 02 |
+| [`selfhost/`](selfhost) | Docker Compose, a Render Blueprint and an idempotent seed script for self-hosted Flagsmith with Experimentation | 03 |
+| [`scripts/simulate/`](scripts/simulate) | The session simulator behind the numbers above | 01 |
+
+## How Flagsmith is used
+
+- **Self-hosted Flagsmith 2.290.0** with Experimentation, storing SDK events in its own Postgres ([`selfhost/`](selfhost)). The live experiment runs on a Render deployment of the same setup.
+- **A multivariate flag decides the experiment.** `event_delivery` assigns each shopper `stock` or `durable`, and the app configures event delivery from it before the SDK starts.
+- **Experimentation measures it:** exposures via `getExperimentFlag`, conversions via `trackEvent`, a primary metric and a ground-truth metric, Bayesian results in the Flagsmith dashboard.
+- **The Flagsmith CLI drives the skill:** `feature create`, `feature variant add --key`, `flag update`, and `flagsmith api` for metrics and the experiment lifecycle, always with `--json --jq` to keep output small.
+- **The package wraps the official SDK** through its `fetch` option rather than forking it.
+
+Without Flagsmith there is nothing to measure: no assignment, no exposures, no results.
+
+## Judging criteria and evidence
+
+| Criterion | Evidence |
+| --- | --- |
+| Use of Flagsmith | Self-hosted Experimentation, a multivariate flag driving the app, CLI-based skill, SDK integration (above) |
+| Impact | The stock SDK lost 44% of purchases in a 1,000-shopper run and skewed the sample ratio; with the package, none were lost. Flagsmith's own analysis shows a +55% "lift" that is purely lost events |
+| Creativity | An experiment whose subject is the reliability of experiments; mobile-specific checks no other tool makes |
+| Track 01: real test | Live experiment with ground truth, guardrail metric and sample-ratio check; simulator for a controlled measurement |
+| Track 03: open source | Self-hosted, Render Blueprint, seed script, reusable npm package with an Expo example |
+| Track 04: whole job, safely | Seven steps from request to shipped winner; dry-run plans, no `--yes`, production needs the exact environment name |
+| Track 04: token efficiency | Diagnosing a broken experiment: 1,588 output tokens with the skill against 5,054 without, and the skill found more. The recorded demo run (request to results, five turns) used 5,655 output tokens. In Codex, the same diagnosis took 45% less input and half the shell commands (23 vs 47) ([method and full tables](skills/flagsmith-experiment/README.md#token-use)) |
+| Upstream contributions | Fixes sent to Flagsmith for two bugs met while building, with measurements: web SDK events lost when a tab closes ([flagsmith-js-client#446](https://github.com/Flagsmith/flagsmith-js-client/pull/446): 0 of 16 events delivered before, 16 of 16 after, in Chrome), and ~3 s self-hosted SDK requests from Postgres JIT ([flagsmith#9142](https://github.com/Flagsmith/flagsmith/pull/9142): 1,899 ms to 0.57 ms for the lookup) |
+| Developer tools | `<ExperimentDebugPanel />` and `useDurableEvents()` show assignment and queue activity in the app without recording exposures; the skill's doctor checks an app's code with no server |
+
+## Quick start
+
+### Use the package
 
 ```sh
 npm install @subramanyarao11/flagsmith-experiments-rn @flagsmith/react-native @react-native-async-storage/async-storage
 ```
-
-Requires `@flagsmith/react-native` 12.5.0 or newer. Works in Expo Go, Expo development builds and bare React Native: the package is JavaScript only.
-
-## Usage
 
 ```ts
 import flagsmith from '@flagsmith/react-native';
@@ -33,30 +103,63 @@ await flagsmith.init({
   eventProcessorConfig: { flushInterval: 1000 },
 });
 
-// Persist the SDK's buffer when the app leaves the foreground, deliver on return.
+// Save each event as soon as it is tracked, persist on background, deliver on return.
 durable.attach(flagsmith);
-
-await flagsmith.identify('user_42');
-const variant = flagsmith.getExperimentFlag('checkout_button');
-flagsmith.trackEvent('purchase', { value: 49.99 });
 ```
 
-Deliver immediately when connectivity returns, for example with NetInfo:
+Requires `@flagsmith/react-native` 12.5.0 or newer. JavaScript only, so it works in Expo Go, Expo development builds and bare React Native. Deliver right away when connectivity returns with NetInfo: `NetInfo.addEventListener((s) => s.isConnected && durable.flush())`.
 
-```ts
-NetInfo.addEventListener((state) => {
-  if (state.isConnected) durable.flush();
-});
+### Run everything locally
+
+Needs Node 24, Docker, and for the skill the [Flagsmith CLI](https://github.com/Flagsmith/flagsmith-cli) and `jq`.
+
+```sh
+yarn                                        # Yarn 4 via the committed launcher
+
+# Self-hosted Flagsmith on http://localhost:8000, with generated secrets
+cd selfhost && cp .env.example .env
+for v in POSTGRES_PASSWORD DJANGO_SECRET_KEY WAREHOUSE_CREDENTIALS_SECRET; do
+  sed -i.bak "s/^$v=$/$v=$(openssl rand -hex 32)/" .env
+done && rm .env.bak
+docker compose up -d && cd ..
+
+# Admin user, flag, metrics and a running experiment; prints the environment key
+export FLAGSMITH_API_URL=http://localhost:8000
+export FLAGSMITH_ADMIN_EMAIL=you@example.com
+read -rs FLAGSMITH_ADMIN_PASSWORD && export FLAGSMITH_ADMIN_PASSWORD
+sh selfhost/scripts/seed.sh
+
+# The shop in your browser (set the key and http://localhost:8000/api/v1/ in example/.env)
+cp example/.env.example example/.env
+yarn example start --web
+
+# Simulated shoppers against the same instance
+FLAGSMITH_API_URL=http://localhost:8000 FLAGSMITH_ENVIRONMENT_KEY=<key> yarn simulate --shoppers 100
 ```
 
-## API
+On a phone with Expo Go, use your computer's LAN address instead of `localhost` in `example/.env`, since the phone can't reach the computer's `localhost`.
+
+When it works, the shop shows a backpack and **Buy now**; **Show experiment details** shows your variant and the event queue, and the experiment appears under Experiments in the Flagsmith dashboard at http://localhost:8000.
+
+### Use the Agent Skill
+
+```sh
+claude plugin marketplace add Subramanyarao11/flagsmith-experiments-rn
+claude plugin install flagsmith-experiment@flagsmith-experiments-rn
+# or, for other agents:
+npx skills add Subramanyarao11/flagsmith-experiments-rn --skill flagsmith-experiment
+```
+
+Then ask your agent, for example: "A/B test the checkout button copy, success is the purchase event." Details: [`skills/flagsmith-experiment/README.md`](skills/flagsmith-experiment/README.md).
+
+## Package API
 
 `createDurableEvents(options)` returns:
 
 | Member | Description |
 | --- | --- |
 | `fetch` | Pass to `flagsmith.init({ fetch })`. Event uploads are persisted and acknowledged; every other request goes to the network. |
-| `attach(flagsmith)` | Flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. Returns a detach function. |
+| `attach(flagsmith, options?)` | Saves each event as soon as `trackEvent` or `getExperimentFlag` records it (write-through, on by default; `{ writeThrough: false }` turns it off), flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. Attach before the app keeps references to those methods. Returns a detach function that restores them. |
 | `flush()` | Deliver the queue now, skipping any backoff wait. |
 | `setEnabled(boolean)` / `isEnabled()` | When disabled, event uploads go straight to the network, exactly like the stock SDK. |
 | `getQueuedEventCount()` | Events waiting in storage. |
@@ -65,42 +168,72 @@ NetInfo.addEventListener((state) => {
 
 Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `maxEventsPerRequest` (500), `maxRequestBytes` (1 MiB), `maxEventAgeMs` (just under 10 days), `requestTimeoutMs` (10 s), `retry.initialDelayMs` (2 s), `retry.maxDelayMs` (5 min), `onEvent`, `storageKey`.
 
+**Delivery rules**, matching Flagsmith's SDK specification: 2xx is delivered; 408, 429, 502, 503, 504, network errors and timeouts are retried with exponential backoff and full jitter; 401 or 403 drops every queued event for that environment key; a 413 on a merged request retries batches one at a time; any other status, including 500, drops the batch. Events older than the server accepts (10 days) are dropped before sending, and the oldest events go first when the queue is full.
+
+**Limits:** with write-through, an event is in storage one write after it is tracked; a kill during that write (about a millisecond) can still lose it, and MMKV narrows it further because its writes are synchronous. Without `attach()`, events wait for the SDK's `flushInterval`. Delivery happens while the app runs, or in a background task you schedule (below); iOS and Android decide when that runs.
+
+**Cost:** the queue is stored as one value that is rewritten on each save. Saving a batch took about 0.15 ms with a short queue, 1 ms with 1,000 events waiting and 4 ms (p95 9 ms) at the 5,000-event cap, measured in Node on a laptop with file-backed storage. Expect a phone to be slower. Each event takes about 290 bytes, so a full queue is about 1.4 MB; lower `maxQueuedEvents` if storage is tight.
+
+### Storage
+
+`storage` is anything with async `getItem`, `setItem` and optional `removeItem`:
+
+| Store | How |
+| --- | --- |
+| AsyncStorage | `createDurableEvents({ storage: AsyncStorage })` |
+| MMKV (`react-native-mmkv` v3 or v4) | `createDurableEvents({ storage: mmkvStorage(createMMKV()) })`. Synchronous writes, and no 2 MB per-value limit like some Android AsyncStorage versions |
+| `expo-sqlite/kv-store` | `import Storage from 'expo-sqlite/kv-store'`, then `createDurableEvents({ storage: Storage })`: a drop-in for AsyncStorage |
+| Web (React Native Web) | `createDurableEvents({ storage: webStorage() })`, using `localStorage` |
+| Memory only | `memoryStorage()`: survives network failures, not kills. For tests |
+
+`expo-secure-store` is not suitable: it limits values to about 2 KB.
+
+### Background delivery
+
+Events saved before a kill are delivered when the app next opens. To send them without waiting for that, call `flush()` from a background task. With Expo:
+
+```ts
+import * as BackgroundTask from 'expo-background-task';
+import * as TaskManager from 'expo-task-manager';
+import { durable } from './flagsmith'; // the same instance the app attaches
+
+TaskManager.defineTask('flagsmith-events', async () => {
+  await durable.flush(); // never rejects; failures stay queued
+  return BackgroundTask.BackgroundTaskResult.Success;
+});
+BackgroundTask.registerTaskAsync('flagsmith-events', { minimumInterval: 15 });
+```
+
+Use the same `durable` instance as the app: a second instance on the same `storageKey` keeps its own copy of the queue and can overwrite the first's writes. The OS decides when the task runs, often much later than the interval, so treat it as a bonus, not a guarantee. Not yet tested on a device.
+
 ### React
 
-The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)` and `<ExperimentDebugPanel />`. The hook returns the queued event count, the latest queue events, and whether durable delivery is enabled. The panel reads the assignment from `flagsmith.getState()` and shows the variant, value, and delivery status, with a button to flush a durable queue. It never calls the exposure-recording `getExperimentFlag()`, so rendering it does not record exposures.
+The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)`, which returns the queued event count, recent queue events and whether durable delivery is on, and `<ExperimentDebugPanel />`, which shows the shopper's variant, whether they are in the experiment, the delivery mode and the queue, with a **Deliver now** button. The panel reads the assignment from `flagsmith.getState()` and never calls `getExperimentFlag()`, so showing it records no exposures.
 
 ```tsx
 import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';
 
-<ExperimentDebugPanel
-  durable={durable}
-  flagsmith={flagsmith}
-  flagName="checkout_button"
-  identity="user_42"
-/>
+<ExperimentDebugPanel durable={durable} flagsmith={flagsmith} flagName="checkout_button" identity={userId} />;
 ```
 
-## Delivery rules
+Pass `durable={null}` for users on the stock SDK.
 
-These match the Flagsmith SDK specification for event delivery:
+## Things we learned about Flagsmith
 
-- 2xx: delivered and removed.
-- 408, 429, 502, 503, 504, network errors and timeouts: kept and retried with exponential backoff and full jitter.
-- 401 or 403: every queued event for that environment key is dropped.
-- 413 on a merged request: batches are retried one at a time; a single batch that is still too large is dropped.
-- Any other status, including 500: the batch is dropped.
-- Events older than the server accepts (10 days) are dropped before sending. When the queue is full, the oldest events are dropped.
+Found while building, and handled by the skill or the setup:
 
-## Limits
-
-- Events still in the SDK's memory buffer when the app is killed outright are lost. A short `flushInterval` and `attach()` keep that window to about a second.
-- Delivery happens while the app runs. There is no background task.
+- A variant without a key records no exposures for any variant, control included ([`references/api.md`](skills/flagsmith-experiment/references/api.md)).
+- Before 2.295.0, completing an experiment did not ship anything: its split kept serving ([Flagsmith#9120](https://github.com/Flagsmith/flagsmith/issues/9120)). 2.295.0 asks for a rollout decision on completion. The skill's ship step moves 100% to the winner before completing, which works on either version.
+- `srm_p_value` can be null ([Flagsmith#9128](https://github.com/Flagsmith/flagsmith/issues/9128)); the doctor computes its own chi-square test.
+- With Postgres JIT on, self-hosted SDK requests can take ~3 s and events time out ([Flagsmith#9132](https://github.com/Flagsmith/flagsmith/issues/9132)). The cause is a `UNION` in the environment lookup whose cost crosses the JIT threshold; we sent a fix ([#9142](https://github.com/Flagsmith/flagsmith/pull/9142)), and our Compose file turns JIT off meanwhile.
+- The web SDK sends nothing when a tab closes, and its default `fetch` is an XMLHttpRequest polyfill, so even a `pagehide` flush is cancelled ([flagsmith-js-client#445](https://github.com/Flagsmith/flagsmith-js-client/issues/445)). We sent a fix that uses `keepalive` requests ([#446](https://github.com/Flagsmith/flagsmith-js-client/pull/446)).
+- The CLI reads a host-scoped key variable for self-hosted instances, and a hyphen in the host becomes a double underscore.
+- `getExperimentFlag()` deduplicates exposures only until the next flush, so calling it on every render records an exposure after each flush. Call it once when the screen opens; read later values with `getState()` or `getValue()`.
+- Self-hosted Flagsmith without a licence allows one project per organisation; the seed script says so and how to proceed.
 
 ## Contributing
 
-- [Development workflow](CONTRIBUTING.md#development-workflow)
-- [Sending a pull request](CONTRIBUTING.md#sending-a-pull-request)
-- [Code of conduct](CODE_OF_CONDUCT.md)
+See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="410" viewBox="0 0 760 410" role="img" aria-labelledby="t d">
+<title id="t">Purchases recorded by Flagsmith, by how the shopper left the app</title>
+<desc id="d">Simulator, 1,000 shoppers. Stayed 15 s, then backgrounded: stock 101 of 101; with the package 116 of 116. Swiped away 1–6 s after buying: stock 37 of 90; with the package 97 of 97. Backgrounded 1–4 s after buying, then suspended and killed: stock 19 of 55; with the package 48 of 48. Offline at checkout, swiped away 2–8 s later: stock 0 of 37; with the package 21 of 45, 24 saved on the phone. All shoppers: stock 157 of 283; with the package 282 of 306, 24 saved on the phone.</desc>
+<defs>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+<rect class="hatch-bg" width="6" height="6"/><rect class="hatch-line" width="2.5" height="6"/>
+</pattern>
+</defs>
+<style>
+.bg{fill:#ffffff}.s1{fill:#257de0}.s2{fill:#f47230}.hatch{fill:url(#hatch)}
+.hatch-bg{fill:#fde3d6}.hatch-line{fill:#f47230}
+.grid{stroke:#e7e7e7;stroke-width:1}.axis{stroke:#c2c2c2;stroke-width:1}
+text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif}
+.title{font-size:16px;font-weight:600;fill:#191919}.sub{font-size:12px;fill:#666666}
+.label,.legend{font-size:13px;fill:#191919}.strong{font-weight:600}
+.value{font-size:12px;fill:#191919;font-variant-numeric:tabular-nums}.tick{font-size:11px;fill:#666666}
+@media (prefers-color-scheme: dark){
+.bg{fill:#191919}.s1{fill:#338ced}.s2{fill:#e76624}.hatch-bg{fill:#4a2a1a}.hatch-line{fill:#e76624}
+.grid{stroke:#303030}.axis{stroke:#474747}
+.title,.label,.legend,.value{fill:#efefef}.sub,.tick{fill:#9c9c9c}}
+</style>
+<rect class="bg" width="760" height="410" rx="8"/>
+<text class="title" x="16" y="26">Purchases recorded by Flagsmith, by how the shopper left the app</text>
+<text class="sub" x="16" y="44">Simulated shoppers on the real SDK and a self-hosted Flagsmith 2.290.0 (1,000 shoppers, seed 29)</text>
+<rect class="s1" x="16" y="58" width="12" height="12" rx="3"/><text class="legend" x="34" y="68">Stock SDK 12.6.0</text><rect class="s2" x="170" y="58" width="12" height="12" rx="3"/><text class="legend" x="188" y="68">With this package</text><rect class="hatch" x="330" y="58" width="12" height="12" rx="3"/><text class="legend" x="348" y="68">Saved on the phone, sent on next launch</text>
+<line class="axis" x1="252" x2="252" y1="88" y2="380"/><text class="tick" x="252" y="396" text-anchor="middle">0%</text><line class="grid" x1="402" x2="402" y1="88" y2="380"/><text class="tick" x="402" y="396" text-anchor="middle">50%</text><line class="grid" x1="552" x2="552" y1="88" y2="380"/><text class="tick" x="552" y="396" text-anchor="middle">100%</text>
+<text class="label" x="16" y="117">Stayed 15 s, then backgrounded</text><path class="s1" d="M252 96h296a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-296z"/><text class="value" x="558" y="108">101 of 101 (100%)</text><path class="s2" d="M252 114h296a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-296z"/><text class="value" x="558" y="126">116 of 116 (100%)</text><text class="label" x="16" y="175">Swiped away 1–6 s after buying</text><path class="s1" d="M252 154h119.33333333333333a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-119.33333333333333z"/><text class="value" x="381.3333333333333" y="166">37 of 90 (41%)</text><path class="s2" d="M252 172h296a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-296z"/><text class="value" x="558" y="184">97 of 97 (100%)</text><text class="label" x="16" y="225">Backgrounded 1–4 s after buying,</text><text class="label" x="16" y="241">then suspended and killed</text><path class="s1" d="M252 212h99.63636363636364a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-99.63636363636364z"/><text class="value" x="361.6363636363636" y="224">19 of 55 (35%)</text><path class="s2" d="M252 230h296a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-296z"/><text class="value" x="558" y="242">48 of 48 (100%)</text><text class="label" x="16" y="283">Offline at checkout,</text><text class="label" x="16" y="299">swiped away 2–8 s later</text><text class="value" x="258" y="282">0 of 37 (0%)</text><path class="s2" d="M252 288h140v16h-140z"/><path class="hatch" d="M394 288h154a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-154z"/><text class="value" x="558" y="300">21 sent + 24 saved of 45</text><line class="axis" x1="16" x2="744" y1="328" y2="328"/><text class="label strong" x="16" y="361">All shoppers</text><path class="s1" d="M252 340h162.4310954063604a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-162.4310954063604z"/><text class="value" x="424.43109540636044" y="352">157 of 283 (55%)</text><path class="s2" d="M252 358h276.47058823529414v16h-276.47058823529414z"/><path class="hatch" d="M530.4705882352941 358h17.529411764705884a4 4 0 0 1 4 4v8a4 4 0 0 1 -4 4h-17.529411764705884z"/><text class="value" x="558" y="370">282 sent + 24 saved of 306</text>
+</svg>

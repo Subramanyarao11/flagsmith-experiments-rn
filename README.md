@@ -103,7 +103,7 @@ await flagsmith.init({
   eventProcessorConfig: { flushInterval: 1000 },
 });
 
-// Persist the SDK's buffer when the app leaves the foreground, deliver on return.
+// Save each event as soon as it is tracked, persist on background, deliver on return.
 durable.attach(flagsmith);
 ```
 
@@ -149,7 +149,7 @@ Then ask your agent, for example: "A/B test the checkout button copy, success is
 | Member | Description |
 | --- | --- |
 | `fetch` | Pass to `flagsmith.init({ fetch })`. Event uploads are persisted and acknowledged; every other request goes to the network. |
-| `attach(flagsmith)` | Flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. Returns a detach function. |
+| `attach(flagsmith, options?)` | Saves each event as soon as `trackEvent` or `getExperimentFlag` records it (write-through, on by default; `{ writeThrough: false }` turns it off), flushes the SDK to storage when the app goes to the background, delivers on foreground, and starts delivering events left from earlier sessions. Attach before the app keeps references to those methods. Returns a detach function that restores them. |
 | `flush()` | Deliver the queue now, skipping any backoff wait. |
 | `setEnabled(boolean)` / `isEnabled()` | When disabled, event uploads go straight to the network, exactly like the stock SDK. |
 | `getQueuedEventCount()` | Events waiting in storage. |
@@ -160,9 +160,41 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 **Delivery rules**, matching Flagsmith's SDK specification: 2xx is delivered; 408, 429, 502, 503, 504, network errors and timeouts are retried with exponential backoff and full jitter; 401 or 403 drops every queued event for that environment key; a 413 on a merged request retries batches one at a time; any other status, including 500, drops the batch. Events older than the server accepts (10 days) are dropped before sending, and the oldest events go first when the queue is full.
 
-**Limits:** events still in the SDK's memory when the app is killed outright are lost; a 1 s `flushInterval` and `attach()` keep that window to about a second. Delivery happens while the app runs; there is no background task.
+**Limits:** with write-through, an event is in storage one write after it is tracked; a kill during that write (about a millisecond) can still lose it, and MMKV narrows it further because its writes are synchronous. Without `attach()`, events wait for the SDK's `flushInterval`. Delivery happens while the app runs, or in a background task you schedule (below); iOS and Android decide when that runs.
 
 **Cost:** the queue is stored as one value that is rewritten on each save. Saving a batch took about 0.15 ms with a short queue, 1 ms with 1,000 events waiting and 4 ms (p95 9 ms) at the 5,000-event cap, measured in Node on a laptop with file-backed storage. Expect a phone to be slower. Each event takes about 290 bytes, so a full queue is about 1.4 MB; lower `maxQueuedEvents` if storage is tight.
+
+### Storage
+
+`storage` is anything with async `getItem`, `setItem` and optional `removeItem`:
+
+| Store | How |
+| --- | --- |
+| AsyncStorage | `createDurableEvents({ storage: AsyncStorage })` |
+| MMKV (`react-native-mmkv` v3 or v4) | `createDurableEvents({ storage: mmkvStorage(createMMKV()) })`. Synchronous writes, and no 2 MB per-value limit like some Android AsyncStorage versions |
+| `expo-sqlite/kv-store` | `import Storage from 'expo-sqlite/kv-store'`, then `createDurableEvents({ storage: Storage })`: a drop-in for AsyncStorage |
+| Web (React Native Web) | `createDurableEvents({ storage: webStorage() })`, using `localStorage` |
+| Memory only | `memoryStorage()`: survives network failures, not kills. For tests |
+
+`expo-secure-store` is not suitable: it limits values to about 2 KB.
+
+### Background delivery
+
+Events saved before a kill are delivered when the app next opens. To send them without waiting for that, call `flush()` from a background task. With Expo:
+
+```ts
+import * as BackgroundTask from 'expo-background-task';
+import * as TaskManager from 'expo-task-manager';
+import { durable } from './flagsmith'; // the same instance the app attaches
+
+TaskManager.defineTask('flagsmith-events', async () => {
+  await durable.flush(); // never rejects; failures stay queued
+  return BackgroundTask.BackgroundTaskResult.Success;
+});
+BackgroundTask.registerTaskAsync('flagsmith-events', { minimumInterval: 15 });
+```
+
+Use the same `durable` instance as the app: a second instance on the same `storageKey` keeps its own copy of the queue and can overwrite the first's writes. The OS decides when the task runs, often much later than the interval, so treat it as a bonus, not a guarantee. Not yet tested on a device.
 
 ### React
 

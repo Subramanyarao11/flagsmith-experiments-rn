@@ -89,6 +89,17 @@
     "react": "*",
     "react-native": "*"
   },
+  "peerDependenciesMeta": {
+    "@flagsmith/react-native": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-native": {
+      "optional": true
+    }
+  },
   "workspaces": [
     "example"
   ],

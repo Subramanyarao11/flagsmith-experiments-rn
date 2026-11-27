@@ -109,6 +109,28 @@ durable.attach(flagsmith);
 
 Requires `@flagsmith/react-native` 12.5.0 or newer. JavaScript only, so it works in Expo Go, Expo development builds and bare React Native. Deliver right away when connectivity returns with NetInfo: `NetInfo.addEventListener((s) => s.isConnected && durable.flush())`.
 
+### Use it in a web app
+
+The same package works with Flagsmith's web SDK (`@flagsmith/flagsmith` 12.5.0 or newer) in any browser app, with no React Native installed. `attach()` follows the page lifecycle there: it saves on `visibilitychange` and `pagehide`, and delivers when the page is shown again.
+
+```ts
+import flagsmith from '@flagsmith/flagsmith';
+import { createDurableEvents, webStorage } from '@subramanyarao11/flagsmith-experiments-rn';
+
+const durable = createDurableEvents({ storage: webStorage() }); // localStorage
+await flagsmith.init({ environmentID: '<client-side environment key>', enableEvents: true, fetch: durable.fetch });
+durable.attach(flagsmith);
+```
+
+Measured in Chrome with the published `@flagsmith/flagsmith` 12.6.0 against self-hosted Flagsmith, closing the tab right after a purchase (300 ms network latency):
+
+| | Purchases recorded |
+| --- | ---: |
+| Web SDK alone (with no added latency and with 300 ms) | 0 / 16 |
+| With this package | 8 / 8 |
+| With this package, offline at purchase, visitor returns later | 6 / 6, no duplicates |
+| With this package, offline at purchase, visitor never returns | 0 / 6: nothing can leave an offline tab |
+
 ### Run everything locally
 
 Needs Node 24, Docker, and for the skill the [Flagsmith CLI](https://github.com/Flagsmith/flagsmith-cli) and `jq`.

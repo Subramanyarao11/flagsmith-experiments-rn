@@ -3299,6 +3299,13 @@ __metadata:
     "@flagsmith/react-native": ">=12.5.0"
     react: "*"
     react-native: "*"
+  peerDependenciesMeta:
+    "@flagsmith/react-native":
+      optional: true
+    react:
+      optional: true
+    react-native:
+      optional: true
   languageName: unknown
   linkType: soft
 

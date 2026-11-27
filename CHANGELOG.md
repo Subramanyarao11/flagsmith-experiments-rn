@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-11-29
+
+First release.
+
 ### Added
 
-- Nothing yet.
+- `createDurableEvents({ storage })`: a `fetch` for `flagsmith.init` that saves every experiment event batch before acknowledging it to the SDK, then delivers it with retries (exponential backoff with full jitter), following Flagsmith's SDK rules for which statuses to retry or drop.
+- `attach(flagsmith)`:
+  - saves each event as soon as `trackEvent` or `getExperimentFlag` records it (write-through, on by default);
+  - persists the SDK's buffer when the app leaves the foreground;
+  - delivers when the app returns, and on start delivers events from earlier sessions.
+- `flush()`, `setEnabled()`, `getQueuedEventCount()`, `subscribe()` and `dispose()`.
+- Storage adapters: `mmkvStorage` (react-native-mmkv v3 and v4), `webStorage` (localStorage) and `memoryStorage`. AsyncStorage and `expo-sqlite/kv-store` work directly.
+- `@subramanyarao11/flagsmith-experiments-rn/react`: the `useDurableEvents()` hook and `<ExperimentDebugPanel />`, which never records exposures.
+
+[Unreleased]: https://github.com/Subramanyarao11/flagsmith-experiments-rn/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Subramanyarao11/flagsmith-experiments-rn/releases/tag/v0.1.0

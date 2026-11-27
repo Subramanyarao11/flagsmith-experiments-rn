@@ -7,11 +7,13 @@ Runs Flagsmith with Experimentation enabled, storing SDK events in its own Postg
 ```sh
 cd selfhost
 cp .env.example .env
-# Fill in the three secrets, for example with: openssl rand -hex 32
+for v in POSTGRES_PASSWORD DJANGO_SECRET_KEY WAREHOUSE_CREDENTIALS_SECRET; do
+  sed -i.bak "s/^$v=$/$v=$(openssl rand -hex 32)/" .env
+done && rm .env.bak
 docker compose up -d
 ```
 
-The dashboard and API are on <http://localhost:8000>. On first start, open <http://localhost:8000/api/v1/users/config/init/> to create the admin user, or sign up in the dashboard.
+The dashboard and API are on <http://localhost:8000>. The seed script below creates the admin user on first run; to do it by hand instead, open <http://localhost:8000/api/v1/users/config/init/>.
 
 ## Seed the example experiment
 

@@ -115,19 +115,29 @@ Needs Node 24, Docker, and for the skill the [Flagsmith CLI](https://github.com/
 
 ```sh
 yarn                                        # Yarn 4 via the committed launcher
-cd selfhost && cp .env.example .env         # fill the three secrets: openssl rand -hex 32
-docker compose up -d && cd ..               # Flagsmith on http://localhost:8000
 
+# Self-hosted Flagsmith on http://localhost:8000, with generated secrets
+cd selfhost && cp .env.example .env
+for v in POSTGRES_PASSWORD DJANGO_SECRET_KEY WAREHOUSE_CREDENTIALS_SECRET; do
+  sed -i.bak "s/^$v=$/$v=$(openssl rand -hex 32)/" .env
+done && rm .env.bak
+docker compose up -d && cd ..
+
+# Admin user, flag, metrics and a running experiment; prints the environment key
 export FLAGSMITH_API_URL=http://localhost:8000
 export FLAGSMITH_ADMIN_EMAIL=you@example.com
 read -rs FLAGSMITH_ADMIN_PASSWORD && export FLAGSMITH_ADMIN_PASSWORD
-sh selfhost/scripts/seed.sh                 # flag, metrics and a running experiment; prints the environment key
+sh selfhost/scripts/seed.sh
 
-cp example/.env.example example/.env        # set the key and http://localhost:8000/api/v1/
-yarn example start                          # open in Expo Go or a simulator
+# The shop in your browser (set the key and http://localhost:8000/api/v1/ in example/.env)
+cp example/.env.example example/.env
+yarn example start --web
 
-FLAGSMITH_ENVIRONMENT_KEY=<key> yarn simulate --shoppers 100
+# Simulated shoppers against the same instance
+FLAGSMITH_API_URL=http://localhost:8000 FLAGSMITH_ENVIRONMENT_KEY=<key> yarn simulate --shoppers 100
 ```
+
+On a phone with Expo Go, use your computer's LAN address instead of `localhost` in `example/.env`, since the phone can't reach the computer's `localhost`.
 
 When it works, the shop shows a backpack and **Buy now**; **Show experiment details** shows your variant and the event queue, and the experiment appears under Experiments in the Flagsmith dashboard at http://localhost:8000.
 

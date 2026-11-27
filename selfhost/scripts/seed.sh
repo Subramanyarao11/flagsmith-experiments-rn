@@ -114,10 +114,16 @@ fi
 
 project_id=$(fs project list --organisation "$org_id" --jq "[.[] | select(.name == \"$PROJECT_NAME\")] | first | .id // empty")
 if [ -z "$project_id" ]; then
-  # Called without fs so the CLI's reason reaches the terminal. Self-hosted
-  # Flagsmith without a licence allows one project per organisation.
-  project_id=$(flagsmith project create "$PROJECT_NAME" --organisation "$org_id" --jq .id) ||
+  # The CLI's stderr is shown only on failure, where it holds the reason; on
+  # success it repeats "Created project". Self-hosted Flagsmith without a
+  # licence allows one project per organisation.
+  err=$(mktemp)
+  if ! project_id=$(flagsmith project create "$PROJECT_NAME" --organisation "$org_id" --jq .id 2>"$err"); then
+    cat "$err" >&2
+    rm -f "$err"
     die "Could not create project $PROJECT_NAME (reason above). If the organisation already has a project, reuse it with SEED_PROJECT=<its name>, or use a new organisation with SEED_ORGANISATION=<new name>"
+  fi
+  rm -f "$err"
   say "Created project $PROJECT_NAME ($project_id)"
 else
   say "Project $PROJECT_NAME ($project_id) exists"

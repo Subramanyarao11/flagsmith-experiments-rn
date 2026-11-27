@@ -1,3 +1,4 @@
+# shellcheck shell=sh
 # Shared helpers for the flagsmith-experiment scripts. Source it; do not run it.
 # Credentials and context come from the Flagsmith CLI: FLAGSMITH_API_URL, the
 # API key variable the CLI asks for, FLAGSMITH_PROJECT / FLAGSMITH_ENVIRONMENT

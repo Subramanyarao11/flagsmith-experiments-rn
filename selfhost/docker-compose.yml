@@ -28,6 +28,9 @@ volumes:
 services:
   postgres:
     image: postgres:15.5-alpine
+    # JIT makes Flagsmith's environment lookup take ~3 s on some requests, so
+    # SDK event uploads (3 s timeout) fail. https://github.com/Flagsmith/flagsmith/issues/9132
+    command: ['postgres', '-c', 'jit=off']
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in selfhost/.env}
       POSTGRES_DB: flagsmith

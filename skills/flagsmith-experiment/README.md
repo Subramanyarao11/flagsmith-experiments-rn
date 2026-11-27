@@ -47,4 +47,26 @@ Then ask the agent something like: "A/B test the checkout button copy: 'Add to c
 
 ## Token use
 
-A full run in Claude Code (Opus 5.5, Nov 27 2026) took six user turns: request, approve plan, approve code diff, check data, results with ship plan, approve ship. It used 7,793 output tokens and 40,459 new context tokens (cache writes), plus 619,623 cache-read tokens across 25 model calls, about $0.60. Most cache reads are the agent's own system prompt being re-read on each call. The skill itself adds about 2,000 tokens when loaded.
+Measured on 27 Nov 2026 with Claude Code 2.1.332 (`claude -p`, Opus 5.5), against a local self-hosted Flagsmith 2.290.0, in a small Expo app. Each run started in a fresh session with the same prompts. Cost is what Claude Code reported.
+
+**Full workflow, six user turns** (request, "apply the plan", "apply the diff", "is it collecting data?", "results, ship if clear", "ship it"):
+
+| | With skill | Without skill |
+| --- | --- | --- |
+| Outcome | Experiment created, app instrumented, checked, winner shipped, experiment completed; stopped for approval before every write | Edited app code without asking; never found the Flagsmith CLI, so nothing was created in Flagsmith |
+| Model calls | 22 | 20 |
+| Output tokens | 6,355 | 7,914 |
+| Input / cache write / cache read | 34 / 38,669 / 572,855 | 32 / 32,859 / 446,376 |
+| Cost | $0.55 | $0.51 |
+
+**One task: "Is this experiment collecting data correctly?"**, on an app with a random ID per launch and `trackEvent("Purchase")` against a `purchase` metric, read-only tools, one turn. The prompt said that the CLI is installed and authenticated:
+
+| | With skill | Without skill |
+| --- | --- | --- |
+| Found | Both bugs, the guardrail event never sent, the in-memory event buffer | Both bugs and a placeholder environment key; not the missing guardrail event |
+| Model calls | 7 | 16 |
+| Output tokens | 1,588 | 5,054 |
+| Input / cache write / cache read | 12 / 15,703 / 111,954 | 32 / 27,132 / 475,024 |
+| Cost | $0.18 | $0.41 |
+
+The skill adds about 185 tokens to every session (its description) and about 1,000 when it loads (`claude plugin details`).

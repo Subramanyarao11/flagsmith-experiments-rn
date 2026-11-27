@@ -4,6 +4,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
     groups:
       github-actions:
         patterns:
@@ -13,8 +16,19 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    # Major versions change tooling behaviour; upgrade those deliberately.
+    ignore:
+      - dependency-name: '*'
+        update-types:
+          - version-update:semver-major
     groups:
       npm-dependencies:
         patterns:
           - '*'
+        update-types:
+          - minor
+          - patch
     open-pull-requests-limit: 5

@@ -2251,6 +2251,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@flagsmith/react-native@npm:12.6.0":
+  version: 12.6.0
+  resolution: "@flagsmith/react-native@npm:12.6.0"
+  peerDependencies:
+    react-native: ">=0.20.0"
+  checksum: 10c0/324554cbac96a8f42a2983dbaaf0fc18d468a2c0b9f38247b2b9ed4ca9744644a11c644b0a3c0bc1bd1233a86334295fad6ed850a20d8b06eddee7e68be719f4
+  languageName: node
+  linkType: hard
+
 "@humanfs/core@npm:^0.19.2":
   version: 0.19.2
   resolution: "@humanfs/core@npm:0.19.2"
@@ -3015,6 +3024,7 @@ __metadata:
     "@eslint/compat": "npm:^2.1.1"
     "@eslint/eslintrc": "npm:^3.3.7"
     "@eslint/js": "npm:^9.39.5"
+    "@flagsmith/react-native": "npm:12.6.0"
     "@react-native/babel-preset": "npm:0.88.1"
     "@react-native/eslint-config": "npm:0.88.1"
     "@react-native/jest-preset": "npm:0.88.1"

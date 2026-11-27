@@ -1,12 +1,12 @@
 import { Text, View, StyleSheet } from 'react-native';
-import { multiply } from '@subramanyarao11/flagsmith-experiments-rn';
+import { DEFAULTS } from '@subramanyarao11/flagsmith-experiments-rn';
 
-const result = multiply(3, 7);
-
+// Placeholder until the experiment demo lands: proves the package resolves.
 export default function App() {
   return (
     <View style={styles.container}>
-      <Text>Result: {result}</Text>
+      <Text>flagsmith-experiments-rn</Text>
+      <Text>Queue holds up to {DEFAULTS.maxQueuedEvents} events</Text>
     </View>
   );
 }

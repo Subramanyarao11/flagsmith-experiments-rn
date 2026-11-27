@@ -73,7 +73,7 @@ for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
       "change the app to trackEvent('$mev'), or create a metric for \"$near\""
   else
     got=$(printf '%s\n' "$names" | grep -v '^\$' | head -5 | paste -sd, - || true)
-    fail "metric:$mname" "no \"$mev\" events received (got: ${got:-none})" "call flagsmith.trackEvent('$mev') where the conversion happens"
+    fail "metric:$mname" "no \"$mev\" events received (got: ${got:-none})" "call flagsmith.trackEvent('$mev') where the conversion happens (if you just sent some, rerun in a minute: the name list lags)"
   fi
 done
 

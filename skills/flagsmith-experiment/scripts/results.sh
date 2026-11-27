@@ -3,8 +3,9 @@
 # Usage: results.sh <feature> [--refresh] [--threshold 0.95]
 #   --refresh      ask Flagsmith to recompute results first (about once per 5 minutes)
 #   --threshold P  chance to beat control needed to call a winner (default 0.95)
-# Prints one line per variant of the primary metric (the first one), then a
-# RECOMMEND line: a variant key, control, or wait.
+# Prints one line per variant of the primary metric (the experiment's first),
+# one GUARDRAIL line per other metric and variant, then a RECOMMEND line:
+# a variant key, control, or wait.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
@@ -47,14 +48,17 @@ printf '%s' "$r" | jq -e '.payload.metrics[0]' >/dev/null 2>&1 || {
 jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" '
   def pct: . * 1000 | round / 10 | tostring + "%";
   def spct: (if . >= 0 then "+" else "" end) + (. | pct);
-  $r.payload as $p | $p.metrics[0] as $m
-  | ($x.metrics[] | select(.metric == $m.metric_id)) as $meta
+  $r.payload as $p | $x.metrics[0] as $meta
+  | ([$p.metrics[] | select(.metric_id == $meta.metric)] | first // $p.metrics[0]) as $m
   | (if $meta.aggregation == "occurrence" then "converted" else "mean" end) as $label
   | "EXPERIMENT \($xid) \"\($x.name)\" \($x.status), metric \($meta.metric_name) (\($meta.aggregation), expected to \($meta.expected_direction)), results as of \($r.as_of)",
     ($m.variants | to_entries[] | .key as $k | .value as $v | ($m.inference[$k] // null) as $i
       | "VARIANT \($k) n=\($v.n) \($label)=\(if $v.n > 0 then ($v.sum / $v.n | if $label == "converted" then pct else (. * 1000 | round / 1000 | tostring) end) else "-" end)"
         + (if $i == null then " (baseline)"
            else " lift=\($i.lift | spct) CI[\($i.ci_low | spct), \($i.ci_high | spct)] chance_to_beat_control=\($i.chance_to_win | pct)" end)),
+    ($x.metrics[1:][] as $g | ([$p.metrics[] | select(.metric_id == $g.metric)] | first) as $gm | select($gm != null)
+      | $gm.inference | to_entries[]
+      | "GUARDRAIL \($g.metric_name) (expected to \($g.expected_direction)) \(.key): lift=\(.value.lift | spct) CI[\(.value.ci_low | spct), \(.value.ci_high | spct)]"),
     (if ($p.srm_p_value // 1) < 0.001 then "RECOMMEND wait: sample ratio mismatch (p=\($p.srm_p_value)); fix assignment before trusting results (run doctor.sh)"
      else ($m.inference | to_entries | max_by(.value.chance_to_win)) as $best
      | ([$m.variants[].n] | min) as $minn

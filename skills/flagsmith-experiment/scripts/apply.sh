@@ -15,6 +15,10 @@
 #   --type T                value type: string (default), integer or boolean
 #   --event NAME            exact, case-sensitive event name the app sends (required)
 #   --metric NAME           metric name (default: the event name)
+#   --secondary-event NAME[:up|down]
+#                           a guardrail metric on another event (name = event),
+#                           expected not to get worse; :down when lower is
+#                           better (refunds, errors). Repeat for more.
 #   --aggregation A         occurrence (default), count, sum or mean
 #   --direction D           up (default), down or informational
 #   --hypothesis TEXT       required
@@ -29,7 +33,7 @@ set -eu
 . "$(dirname "$0")/lib.sh"
 
 feature="" control="" variants="" vtype=string event="" metric="" agg=occurrence
-direction=up hypothesis="" name="" split="" rollout=100 start=no dry=no confirm=""
+direction=up hypothesis="" name="" split="" rollout=100 start=no dry=no confirm="" secondary=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --feature) feature=$2; shift ;;
@@ -39,6 +43,8 @@ while [ $# -gt 0 ]; do
     --type) vtype=$2; shift ;;
     --event) event=$2; shift ;;
     --metric) metric=$2; shift ;;
+    --secondary-event) secondary="$secondary$2
+"; shift ;;
     --aggregation) agg=$2; shift ;;
     --direction) direction=$2; shift ;;
     --hypothesis) hypothesis=$2; shift ;;
@@ -62,7 +68,12 @@ IFS='
 [ -n "$name" ] || name="$feature experiment"
 case "$vtype" in string | integer | boolean) ;; *) die "--type must be string, integer or boolean" ;; esac
 case "$agg" in occurrence | count | sum | mean) ;; *) die "--aggregation must be occurrence, count, sum or mean" ;; esac
-case "$direction" in up) expected=increase ;; down) expected=decrease ;; informational) expected=not_decrease ;; *) die "--direction must be up, down or informational" ;; esac
+case "$direction" in
+  up) expected=increase ;;
+  down) expected=decrease ;;
+  informational) expected=not_decrease ;;
+  *) die "--direction must be up, down or informational" ;;
+esac
 
 nvar=0
 for kv in $variants; do
@@ -123,20 +134,38 @@ for kv in $variants; do
     flagsmith feature variant add "$feature" --value "$v" --key "$k" --weight 0 --type "$vtype"
 done
 
-# 3. Metric
-mj=$(fs api "$EB/experiment-metrics/?page_size=100" --jq "[.results[] | select(.name == \"$metric\")] | first // empty") || mj=""
-if [ -n "$mj" ]; then
-  me=$(printf '%s' "$mj" | jq -r '.definition.event')
-  [ "$me" = "$event" ] || die "metric \"$metric\" already exists and counts event \"$me\", not \"$event\". Pick another --metric name"
-  metric_id=$(printf '%s' "$mj" | jq -r .id)
-  printf 'EXISTS metric %s (id %s) counting event "%s"\n' "$metric" "$metric_id" "$event"
-else
-  body=$(jq -nc --arg n "$metric" --arg e "$event" --arg a "$agg" --arg d "$direction" \
-    '{name: $n, aggregation: $a, direction: $d, definition: {version: 1, event: $e}}')
-  do_ "create metric $metric: $agg of event \"$event\" (case-sensitive), direction $direction" \
-    sh -c 'printf "%s" "$1" | flagsmith api "$2" -X POST --input -' _ "$body" "$EB/experiment-metrics/"
-  metric_id=$(fs api "$EB/experiment-metrics/?page_size=100" --jq "[.results[] | select(.name == \"$metric\")] | first | .id // empty") || metric_id=""
-fi
+# 3. Metrics: the primary one, then guardrails. Sets $metrics to lines of
+# "<id> <expected direction> <name>" (id is "new" in a dry run).
+ensure_metric() { # ensure_metric <name> <event> <direction> <expected direction>
+  _mj=$(fs api "$EB/experiment-metrics/?page_size=100" --jq "[.results[] | select(.name == \"$1\")] | first // empty") || _mj=""
+  if [ -n "$_mj" ]; then
+    _me=$(printf '%s' "$_mj" | jq -r '.definition.event')
+    [ "$_me" = "$2" ] || die "metric \"$1\" already exists and counts event \"$_me\", not \"$2\". Pick another --metric name"
+    _mid=$(printf '%s' "$_mj" | jq -r .id)
+    printf 'EXISTS metric %s (id %s) counting event "%s"\n' "$1" "$_mid" "$2"
+  else
+    _body=$(jq -nc --arg n "$1" --arg e "$2" --arg a "$agg" --arg d "$3" \
+      '{name: $n, aggregation: $a, direction: $d, definition: {version: 1, event: $e}}')
+    do_ "create metric $1: $agg of event \"$2\" (case-sensitive), direction $3" \
+      sh -c 'printf "%s" "$1" | flagsmith api "$2" -X POST --input -' _ "$_body" "$EB/experiment-metrics/"
+    _mid=new
+    [ "$dry" = yes ] || _mid=$(fs api "$EB/experiment-metrics/?page_size=100" --jq "[.results[] | select(.name == \"$1\")] | first | .id")
+  fi
+  metrics="$metrics$_mid $4 $1
+"
+}
+metrics=""
+ensure_metric "$metric" "$event" "$direction" "$expected"
+for sev in $secondary; do
+  case "${sev#"${sev%:*}"}" in
+    :down) ensure_metric "${sev%:*}" "${sev%:*}" down not_increase ;;
+    :up) ensure_metric "${sev%:*}" "${sev%:*}" up not_decrease ;;
+    *) ensure_metric "$sev" "$sev" up not_decrease ;;
+  esac
+done
+metrics_json() {
+  printf '%s' "$metrics" | jq -Rsc 'split("\n") | map(select(length > 0) | split(" ") | {metric: .[0], expected_direction: .[1]})'
+}
 
 # 4. Experiment
 fid=$(fs feature get "$feature" --jq .id) || fid=""
@@ -145,26 +174,34 @@ ex=""
 if [ -n "$ex" ] && [ "${ex#* }" != completed ]; then
   xid=${ex%% *} xstatus=${ex#* }
   printf 'EXISTS experiment %s (%s) on %s\n' "$xid" "$xstatus" "$feature"
+  attached=$(fs api "$EB/experiments/$xid/metrics/" --jq '.[].metric') || attached=""
+  for m in $metrics; do
+    mid=${m%% *} rest=${m#* }
+    printf '%s\n' "$attached" | grep -qx -- "$mid" && continue
+    do_ "attach metric ${rest#* } to experiment $xid, expected to ${rest%% *}" \
+      fs api "$EB/experiments/$xid/metrics/" -X POST -F "metric=$mid" -F "expected_direction=${rest%% *}"
+  done
 else
   alloc=""
   for kv in $variants; do alloc="$alloc ${kv%%=*}=$split%"; done
   ctrl=$(awk -v s="$split" -v n="$nvar" 'BEGIN { printf "%g", 100 - s * n }')
+  mdesc=$(printf '%s' "$metrics" | awk 'NF { printf "%s%s expected to %s", (n++ ? ", " : ""), $3, $2 }')
   if [ "$dry" = yes ]; then
-    printf 'PLAN   create experiment "%s": %s%% of identities, control=%s%%%s, metric %s expected to %s\n' \
-      "$name" "$rollout" "$ctrl" "$alloc" "$metric" "$expected"
+    printf 'PLAN   create experiment "%s": %s%% of identities, control=%s%%%s; metrics: %s\n' \
+      "$name" "$rollout" "$ctrl" "$alloc" "$mdesc"
     xid="" xstatus=created
   else
     mvs=$(fs feature get "$feature" --json | jq -c --arg s "$split" --arg keys "$(for kv in $variants; do printf '%s\n' "${kv%%=*}"; done)" \
       '[.variants[] | select(.key as $k | $keys | split("\n") | index($k)) | {multivariate_feature_option: .id, percentage_allocation: ($s | tonumber)}]')
-    body=$(jq -nc --argjson f "$fid" --arg n "$name" --arg h "$hypothesis" --arg m "$metric_id" --arg x "$expected" \
+    body=$(jq -nc --argjson f "$fid" --arg n "$name" --arg h "$hypothesis" --argjson ms "$(metrics_json)" \
       --argjson r "$rollout" --arg t "$vtype" --arg c "$control" --argjson mv "$mvs" \
-      '{feature: $f, name: $n, hypothesis: $h, metrics: [{metric: $m, expected_direction: $x}],
+      '{feature: $f, name: $n, hypothesis: $h, metrics: $ms,
         experiment_rollout: {enabled: true, rollout_percentage: $r,
           feature_state_value: {type: $t, value: $c}, multivariate_feature_state_values: $mv}}')
     xid=$(printf '%s' "$body" | flagsmith api "$EB/experiments/" -X POST --input - --jq .id 2>&1) ||
       die "create experiment failed: $(printf '%s' "$xid" | head -2)"
     xstatus=created
-    printf 'DONE   create experiment "%s" (id %s): %s%% of identities, control=%s%%%s\n' "$name" "$xid" "$rollout" "$ctrl" "$alloc"
+    printf 'DONE   create experiment "%s" (id %s): %s%% of identities, control=%s%%%s; metrics: %s\n' "$name" "$xid" "$rollout" "$ctrl" "$alloc" "$mdesc"
   fi
 fi
 

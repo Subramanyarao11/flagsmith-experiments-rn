@@ -30,7 +30,7 @@ Collect, in one message, only what is missing from the request:
 
 1. **Flag**: a lowercase name for the flag, for example `checkout_button`.
 2. **Variants**: the control value, and one `key=value` per variant (keys are short words; `control` is reserved).
-3. **Success event**: the exact event name the app will send (case-sensitive), and whether more is better.
+3. **Success event**: the exact event name the app will send (case-sensitive), and whether more is better. Optionally, guardrail events that must not get worse (for example `refund`, lower is better).
 4. **Environment**: which one (default: what preflight resolves).
 
 Suggest sensible defaults instead of asking open questions.
@@ -57,7 +57,7 @@ sh <skill-dir>/scripts/apply.sh --feature <flag> --control <value> \
 
 Show the `PLAN`/`EXISTS`/`WARN` lines to the user as they are and add one sentence: **starting locks the split**. Once started, the split can only change through the experiment, and completing it does not ship anything by itself. Ask: "Apply this plan?" Stop and wait.
 
-Options: `--type integer|boolean` for non-string values, `--aggregation count|sum|mean` (default `occurrence`), `--metric <name>`, `--name`, `--rollout <pct of identities>`. Leave out `--start` if the user wants to start later.
+Options: `--type integer|boolean` for non-string values, `--aggregation count|sum|mean` (default `occurrence`), `--metric <name>`, `--secondary-event <event>[:down]` (guardrail, repeatable; `:down` when lower is better), `--name`, `--rollout <pct of identities>`. Leave out `--start` if the user wants to start later.
 
 ## 4. Apply (after approval)
 
@@ -90,7 +90,7 @@ One line per check: experiment running, every variant keyed, events arriving, `$
 sh <skill-dir>/scripts/results.sh <flag> --refresh
 ```
 
-Report each `VARIANT` line (n, conversion or mean, lift with interval, chance to beat control) and the `RECOMMEND` line in plain words. Results are only as good as the doctor checks; if any failed, say so first. If the recommendation is `wait`, stop here.
+Report each `VARIANT` line (n, conversion or mean, lift with interval, chance to beat control), any `GUARDRAIL` whose interval is entirely on the wrong side, and the `RECOMMEND` line in plain words. Results are only as good as the doctor checks; if any failed, say so first. If the recommendation is `wait`, stop here.
 
 When there is a winner and the user wants to ship it:
 

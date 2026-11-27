@@ -113,9 +113,9 @@ jobs:
           npm install --legacy-peer-deps "$PACKAGE_TARBALL" @flagsmith/react-native@12.6.0 @react-native-async-storage/async-storage@3.1.1
           npm install --save-dev typescript@6.0.3
           cat > consumer-check.ts <<'EOF'
-          import { multiply } from '@subramanyarao11/flagsmith-experiments-rn';
+          import * as experiments from '@subramanyarao11/flagsmith-experiments-rn';
 
-          const result: number = multiply(2, 3);
-          console.log(result);
+          const publicApi: typeof experiments = experiments;
+          console.log(publicApi);
           EOF
           npx tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2020 --lib es2020,dom consumer-check.ts

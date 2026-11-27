@@ -11,7 +11,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: release
@@ -20,12 +19,22 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
+
+      - name: Configure npm trusted publishing
+        run: |
+          npm install --global npm@11.5.1
+          npm config set registry https://registry.npmjs.org/
+          test "$(npm --version)" = "11.5.1"
+          test "$(npm config get registry)" = "https://registry.npmjs.org/"
 
       - name: Run release checks
         run: yarn typecheck && yarn lint && yarn test && yarn prepare
@@ -45,4 +54,11 @@ jobs:
 
       - name: Publish with provenance
         if: steps.published.outputs.published != 'true'
-        run: npm publish --access public --provenance --tag "${{ inputs['dist-tag'] }}"
+        env:
+          NPM_DIST_TAG: ${{ inputs['dist-tag'] }}
+        run: |
+          if [[ -z "${NPM_DIST_TAG//[[:space:]]/}" ]]; then
+            echo "::error::dist-tag must not be empty"
+            exit 1
+          fi
+          npm publish --access public --provenance --tag "$NPM_DIST_TAG"

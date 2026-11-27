@@ -110,7 +110,7 @@ jobs:
           cd packed-consumer
           PACKAGE_TARBALL=$(find "$RUNNER_TEMP/package" -name '*.tgz' -print -quit)
           npm pkg set dependencies.expo='~58.0.26'
-          npm install --legacy-peer-deps "$PACKAGE_TARBALL" @flagsmith/react-native@12.6.0 @react-native-async-storage/async-storage@3.1.1
+          npm install "$PACKAGE_TARBALL" @flagsmith/react-native@12.6.0 @react-native-async-storage/async-storage@3.1.1
           npm install --save-dev typescript@6.0.3
           cat > consumer-check.ts <<'EOF'
           import * as experiments from '@subramanyarao11/flagsmith-experiments-rn';

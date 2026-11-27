@@ -27,7 +27,7 @@ jobs:
       - name: Require main branch
         if: github.ref != 'refs/heads/main'
         run: |
-          echo "::error::Releases must be dispatched from main (got ${{ github.ref }})"
+          echo "::error::Releases must be dispatched from main (got $GITHUB_REF)"
           exit 1
 
       - name: Checkout

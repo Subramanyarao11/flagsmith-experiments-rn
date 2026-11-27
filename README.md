@@ -159,6 +159,8 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 **Limits:** events still in the SDK's memory when the app is killed outright are lost; a 1 s `flushInterval` and `attach()` keep that window to about a second. Delivery happens while the app runs; there is no background task.
 
+**Cost:** the queue is stored as one value that is rewritten on each save. Saving a batch took about 0.15 ms with a short queue, 1 ms with 1,000 events waiting and 4 ms (p95 9 ms) at the 5,000-event cap, measured in Node on a laptop with file-backed storage. Expect a phone to be slower. Each event takes about 290 bytes, so a full queue is about 1.4 MB; lower `maxQueuedEvents` if storage is tight.
+
 ### React
 
 The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)`, which returns the queued event count, recent queue events and whether durable delivery is on, and `<ExperimentDebugPanel />`, which shows the shopper's variant, whether they are in the experiment, the delivery mode and the queue, with a **Deliver now** button. The panel reads the assignment from `flagsmith.getState()` and never calls `getExperimentFlag()`, so showing it records no exposures.

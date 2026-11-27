@@ -1,4 +1,5 @@
 name: CI
+
 on:
   push:
     branches:
@@ -10,14 +11,30 @@ on:
     types:
       - checks_requested
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  commitlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Check commit messages
+        uses: wagoid/commitlint-github-action@6cf16efdf4da5277c791d335142c03a0bdf1766e # v6.2.1
+
   lint:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -28,15 +45,32 @@ jobs:
       - name: Lint files
         run: yarn lint
 
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
       - name: Typecheck files
         run: yarn typecheck
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
 
       - name: Run unit tests
         run: yarn test
 
   build-library:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -49,7 +83,6 @@ jobs:
 
   build-web:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -58,5 +91,34 @@ jobs:
         uses: ./.github/actions/setup
 
       - name: Build example for Web
+        run: yarn example build:web
+
+  packed-consumer:
+    runs-on: ubuntu-latest
+    needs: build-library
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Pack library
+        run: mkdir -p "$RUNNER_TEMP/package" && npm pack --pack-destination "$RUNNER_TEMP/package"
+
+      - name: Create and typecheck packed consumer
+        working-directory: ${{ runner.temp }}
         run: |
-          yarn example build:web
+          npx --yes create-expo-app@5.0.0 packed-consumer --template blank@sdk-58 --no-install
+          cd packed-consumer
+          PACKAGE_TARBALL=$(find "$RUNNER_TEMP/package" -name '*.tgz' -print -quit)
+          npm pkg set dependencies.expo='~58.0.26'
+          npm install "$PACKAGE_TARBALL" @flagsmith/react-native@12.6.0 @react-native-async-storage/async-storage@3.1.1
+          npm install --save-dev typescript@6.0.3
+          cat > consumer-check.ts <<'EOF'
+          import * as experiments from '@subramanyarao11/flagsmith-experiments-rn';
+
+          const publicApi: typeof experiments = experiments;
+          console.log(publicApi);
+          EOF
+          npx tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2020 --lib es2020,dom consumer-check.ts

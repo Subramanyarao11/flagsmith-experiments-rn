@@ -1,97 +1,59 @@
 # Contributing
 
-Contributions are always welcome, no matter how large or small!
+Thanks for helping improve this project. Please read the [Code of Conduct](./CODE_OF_CONDUCT.md) before participating.
 
-We want this community to be friendly and respectful to each other. Please follow it in all your interactions with the project. Before contributing, please read the [code of conduct](./CODE_OF_CONDUCT.md).
+## Project overview
 
-## Development workflow
+This repository contains a JavaScript-only React Native library and an Expo example app. The library wraps the official `@flagsmith/react-native` SDK with a durable queue for experiment events. There is no native Android or iOS code in this package.
 
-This project is a monorepo managed using [Yarn workspaces](https://yarnpkg.com/features/workspaces). It contains the following packages:
+## Development setup
 
-- The library package in the root directory.
-- An example app in the `example/` directory.
-
-To get started with the project, make sure you have the correct version of [Node.js](https://nodejs.org/) installed. See the [`.nvmrc`](./.nvmrc) file for the version used in this project.
-
-Run `yarn` in the root directory to install the required dependencies for each package:
+Use Node 24 as specified in [`.nvmrc`](./.nvmrc) and the committed Yarn 4.18.1 launcher. Install dependencies from the repository root with:
 
 ```sh
 yarn
 ```
 
-> Since the project relies on Yarn workspaces, you cannot use [`npm`](https://github.com/npm/cli) for development without manually migrating.
+Do not use npm or pnpm to install repository dependencies. The root workspace includes the library and `example/` app.
 
-The [example app](/example/) demonstrates usage of the library. You need to run it to test any changes you make.
+Run the checks used by CI:
 
-It is configured to use the local version of the library, so any changes you make to the library's source code will be reflected in the example app. Changes to the library's JavaScript code will be reflected in the example app without a rebuild, but native code changes will require a rebuild of the example app.
+```sh
+yarn typecheck
+yarn lint
+yarn test
+yarn prepare
+```
 
-You can use various commands from the root directory to work with the project.
+`yarn prepare` builds the distributable package with React Native Builder Bob. To build the example for web, run:
 
-To start the packager:
+```sh
+yarn example build:web
+```
+
+## Running the example
+
+The example uses the workspace version of the library. Start Expo from the repository root with:
 
 ```sh
 yarn example start
 ```
 
-To run the example app on Android:
+Use `yarn example web` to open the web target. Android and iOS commands are available through `yarn example android` and `yarn example ios` when the corresponding local simulator or device tooling is installed.
 
-```sh
-yarn example android
+For a local Flagsmith server, follow [`selfhost/README.md`](./selfhost/README.md): copy its empty environment template, start Docker Compose, configure a warehouse connection, and use the resulting environment key in the example. Never commit local credentials or `.env` files.
+
+## Branches and commits
+
+Create a focused branch from `main` using a type prefix such as `feat/`, `fix/`, `docs/`, `test/`, `ci/`, or `chore/`. Keep commits small and use Conventional Commits, for example:
+
+```text
+fix(queue): persist events while offline
+docs: clarify self-hosted setup
 ```
 
-To run the example app on iOS:
+Keep the commit subject imperative and under 72 characters. The allowed scopes are `queue`, `react`, `example`, `skill`, `selfhost`, `ci`, and `docs`.
 
-```sh
-yarn example ios
-```
+## Pull requests
 
-To run the example app on Web:
-
-```sh
-yarn example web
-```
-
-Make sure your code passes TypeScript:
-
-```sh
-yarn typecheck
-```
-
-To check for linting errors, run the following:
-
-```sh
-yarn lint
-```
-
-To fix formatting errors, run the following:
-
-```sh
-yarn lint --fix
-```
-
-
-
-### Scripts
-
-The `package.json` file contains various scripts for common tasks:
-
-- `yarn`: setup project by installing dependencies.
-- `yarn typecheck`: type-check files with TypeScript.
-- `yarn lint`: lint files with [ESLint](https://eslint.org/).
-- `yarn example start`: start the Metro server for the example app.
-- `yarn example android`: run the example app on Android.
-- `yarn example ios`: run the example app on iOS.
-- `yarn example web`: run the example app on Web.
-- `yarn example build:web`: build the example app for Web.
-
-### Sending a pull request
-
-> **Working on your first pull request?** You can learn how from this _free_ series: [How to Contribute to an Open Source Project on GitHub](https://app.egghead.io/playlists/how-to-contribute-to-an-open-source-project-on-github).
-
-When you're sending a pull request:
-
-- Prefer small pull requests focused on one change.
-- Verify that linters and tests are passing.
-- Review the documentation to make sure it looks good.
-- Follow the pull request template when opening a pull request.
-- For pull requests that change the API or implementation, discuss with maintainers first by opening an issue.
+Before opening a pull request, run the checks relevant to your changes and review the resulting diff. Pull requests should explain the user-visible effect, include exact verification commands, and call out anything that could not be tested. Use the repository pull request template and keep changes limited to one cohesive goal.

@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      dist-tag:
+        description: npm dist-tag to publish
+        required: true
+        default: beta
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Require main branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Releases must be dispatched from main (got $GITHUB_REF)"
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Configure npm trusted publishing
+        run: |
+          npm install --global npm@11.5.1
+          npm config set registry https://registry.npmjs.org/
+          test "$(npm --version)" = "11.5.1"
+          test "$(npm config get registry)" = "https://registry.npmjs.org/"
+
+      - name: Run release checks
+        run: yarn typecheck && yarn lint && yarn test && yarn prepare
+
+      - name: Check whether version is published
+        id: published
+        shell: bash
+        run: |
+          package_name=$(node -p "require('./package.json').name")
+          package_version=$(node -p "require('./package.json').version")
+          if npm view "${package_name}@${package_version}" version --registry=https://registry.npmjs.org/ >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "${package_name}@${package_version} is already published; skipping."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish with provenance
+        if: steps.published.outputs.published != 'true'
+        env:
+          NPM_DIST_TAG: ${{ inputs['dist-tag'] }}
+        run: |
+          if [[ -z "${NPM_DIST_TAG//[[:space:]]/}" ]]; then
+            echo "::error::dist-tag must not be empty"
+            exit 1
+          fi
+          npm publish --access public --provenance --tag "$NPM_DIST_TAG"

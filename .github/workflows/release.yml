@@ -45,4 +45,4 @@ jobs:
 
       - name: Publish with provenance
         if: steps.published.outputs.published != 'true'
-        run: npm publish --access public --provenance --tag "${{ inputs.dist-tag }}"
+        run: npm publish --access public --provenance --tag "${{ inputs['dist-tag'] }}"

@@ -21,7 +21,7 @@ Any agent that reads Agent Skills, with the [skills CLI](https://github.com/verc
 npx skills add Subramanyarao11/flagsmith-experiments-rn --skill flagsmith-experiment
 ```
 
-Or copy the folder: `cp -R skills/flagsmith-experiment <your-app>/.claude/skills/`.
+Both commands also take the path of a local checkout instead of `Subramanyarao11/flagsmith-experiments-rn`. With `--agent codex claude-code`, the skills CLI installs into `.agents/skills/` (read by Codex) and links it into `.claude/skills/`. Or copy the folder: `cp -R skills/flagsmith-experiment <your-app>/.claude/skills/`.
 
 **Needs:** Flagsmith CLI v2 (`brew install Flagsmith/tap/flagsmith`), `jq`, a POSIX shell, and Flagsmith Cloud or self-hosted 2.263.0+ with Experimentation.
 
@@ -84,3 +84,15 @@ Measured on 27 Nov 2026 with Claude Code 2.1.332 (`claude -p`, Opus 5.5), agains
 | Cost | $0.18 | $0.41 |
 
 The skill adds about 185 tokens to every session (its description) and about 1,000 when it loads (`claude plugin details`).
+
+### Works in Codex
+
+The same skill, unchanged, in a second agent. Measured on 27 Nov 2026 with codex-cli 0.166.0 (`codex exec --json`), configured model gpt-6.2-sol at xhigh reasoning, against a local self-hosted Flagsmith 2.290.0. The app was the same one-file broken app as the one-task run above (a random ID per launch, `trackEvent('Purchase')`, no `purchase_confirmed`), and the question was "Is the event_delivery experiment in this app collecting data correctly? …". With the skill in `.agents/skills/`, Codex read `SKILL.md` and ran `preflight.sh`, `doctor.sh --app .` and `results.sh`.
+
+| | With skill | Without |
+| --- | ---: | ---: |
+| Shell commands | 2 | 118 |
+| Input tokens | 496,055 (449,920 cached) | 903,610 (833,152 cached) |
+| Output tokens | 6,663 (2,747 reasoning) | 7,103 (2,013 reasoning) |
+
+Both runs found the wrong letter case, the ID that changes on every launch, the missing guardrail event and the missing `eventsApiUrl`. The output saving is small (6%). The gain is 45% less input, 2 shell commands instead of 118, and the skill working unchanged in a second agent.

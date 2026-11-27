@@ -13,6 +13,17 @@ docker compose up -d
 
 The dashboard and API are on <http://localhost:8000>. On first start, open <http://localhost:8000/api/v1/users/config/init/> to create the admin user, or sign up in the dashboard.
 
+## Seed the example experiment
+
+`scripts/seed.sh` sets up everything the example app needs: organisation, project, environment, the warehouse connection below, the `event_delivery` flag, its metrics and a running experiment. It reuses whatever already exists, so it is safe to rerun. On an instance with no users yet, it creates the first admin from `FLAGSMITH_ADMIN_EMAIL` and `FLAGSMITH_ADMIN_PASSWORD`. See the header of the script for every option.
+
+```sh
+export FLAGSMITH_API_URL=http://localhost:8000
+export FLAGSMITH_ADMIN_EMAIL=you@example.com
+read -rs FLAGSMITH_ADMIN_PASSWORD && export FLAGSMITH_ADMIN_PASSWORD
+sh scripts/seed.sh
+```
+
 ## Store experiment events
 
 Each environment needs a warehouse connection before Flagsmith accepts SDK events. For self-hosted Flagsmith, point it at Flagsmith's own database:
@@ -57,9 +68,8 @@ Both run in Singapore; change `region` in both places if your users are elsewher
 1. In the Render dashboard: **New > Blueprint**, pick this repository, and set the Blueprint path to `selfhost/render.yaml`.
 2. When prompted, set `DJANGO_ALLOWED_HOSTS` and `FLAGSMITH_DOMAIN` to the service hostname Render will give you, such as `flagsmith-abcd.onrender.com`. If you do not know it yet, enter a placeholder, deploy, then correct both in the service's **Environment** tab and redeploy.
 3. Render generates `DJANGO_SECRET_KEY` and `WAREHOUSE_CREDENTIALS_SECRET`. The database accepts connections only from Render's private network.
-4. As soon as the deploy is live, open `https://<hostname>/api/v1/users/config/init/` and create the admin user. Until you do, anyone who finds the URL could.
+4. As soon as the deploy is live, claim the instance: run [`scripts/seed.sh`](#seed-the-example-experiment) with `FLAGSMITH_API_URL=https://<hostname>`. On an empty instance it creates your admin user, then the example experiment. (Or create the admin at `https://<hostname>/api/v1/users/config/init/`.) Until an admin exists, anyone who finds the URL could claim it.
 5. Set `PREVENT_SIGNUP` to `true` in the **Environment** tab and redeploy.
-6. Create the warehouse connection for each environment, as in [Store experiment events](#store-experiment-events), using `https://<hostname>`.
 
 Point SDKs at `https://<hostname>/api/v1/`, with events at `https://<hostname>/api/`. Images from a registry are not redeployed automatically: after changing the image tag, deploy manually.
 

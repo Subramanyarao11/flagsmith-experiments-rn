@@ -1,4 +1,4 @@
-import { AppState } from 'react-native';
+import { defaultAppState } from './appState';
 
 export type AppStateStatusLike = string;
 
@@ -21,7 +21,7 @@ export interface LifecycleHandlers {
 /** Subscribes to app state changes. Returns the unsubscribe function. */
 export function watchAppState(
   handlers: LifecycleHandlers,
-  appState: AppStateLike = AppState
+  appState: AppStateLike = defaultAppState()
 ): () => void {
   let previous = appState.currentState ?? 'active';
   const subscription = appState.addEventListener('change', (next) => {

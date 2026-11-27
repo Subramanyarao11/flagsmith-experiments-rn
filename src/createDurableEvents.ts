@@ -24,7 +24,10 @@ export const DEFAULTS = {
 } as const;
 
 export interface AttachOptions {
-  /** Defaults to React Native's `AppState`. Inject one in tests. */
+  /**
+   * Defaults to React Native's `AppState` on iOS and Android, and to the page
+   * lifecycle (`webAppState()`) in browsers. Inject one in tests.
+   */
   appState?: AppStateLike;
   /**
    * Hand each event to the durable queue as soon as it is tracked, instead of

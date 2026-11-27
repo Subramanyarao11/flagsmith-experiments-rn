@@ -41,6 +41,21 @@ The variant is read with a short-lived probe instance (events off, no exposure) 
 
 **Show experiment details** at the bottom shows the shopper ID, variant, queue activity, and a button to start over as a new shopper.
 
+## Share it as a web app
+
+The same app runs in any phone browser, which is the easiest way to get testers: they open a link, nothing to install. Event persistence uses the browser's storage, and leaving the tab counts as going to the background.
+
+On Render, create a **Static Site** from this repository with:
+
+| Setting | Value |
+| --- | --- |
+| Build command | `yarn install --immutable && yarn example build:web` |
+| Publish directory | `example/dist` |
+| `EXPO_PUBLIC_FLAGSMITH_ENVIRONMENT_KEY` | your client-side environment key |
+| `EXPO_PUBLIC_FLAGSMITH_API_URL` | `https://<your-flagsmith-host>/api/v1/` |
+
+The variables are read at build time, so redeploy after changing them. Flagsmith allows browser requests from any origin on the SDK endpoints, so no CORS setup is needed.
+
 ## Try the difference yourself
 
 Buy, then within a few seconds swipe the app away. Do it once as a `stock` shopper and once as a `durable` shopper (start as a new shopper until you get each). In the Flagsmith experiment results, the `stock` purchase is missing while its `purchase_confirmed` is there; the `durable` purchase arrives.

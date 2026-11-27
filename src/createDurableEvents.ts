@@ -1,6 +1,12 @@
 import { Deliverer } from './delivery';
 import { createInterceptingFetch } from './interceptor';
-import { watchAppState, type AppStateLike } from './lifecycle';
+import { defaultConnectivity } from './appState';
+import {
+  watchAppState,
+  watchConnectivity,
+  type AppStateLike,
+  type NetInfoLike,
+} from './lifecycle';
 import { countEvents, QueueStore } from './store';
 import type {
   DurableEventsEvent,
@@ -36,6 +42,12 @@ export interface AttachOptions {
    * Default `true`. Only active while durable delivery is enabled.
    */
   writeThrough?: boolean;
+  /**
+   * Delivers the queue as soon as connectivity returns. Pass
+   * `@react-native-community/netinfo` on iOS and Android; browsers use the
+   * `online` event by default.
+   */
+  netInfo?: NetInfoLike;
 }
 
 const WATCHED_METHODS = ['trackEvent', 'getExperimentFlag'] as const;
@@ -219,9 +231,16 @@ export function createDurableEvents(
         attachOptions.writeThrough === false
           ? () => undefined
           : watchTracking(client, () => enabled && !disposed);
+      const connectivity = attachOptions.netInfo ?? defaultConnectivity();
+      const unwatchNetwork = connectivity
+        ? watchConnectivity(connectivity, () =>
+            deliverer.deliver({ force: true })
+          )
+        : () => undefined;
       const detach = () => {
         stop();
         unwatch();
+        unwatchNetwork();
       };
       detachers.add(detach);
       deliverer.deliver({ force: true });

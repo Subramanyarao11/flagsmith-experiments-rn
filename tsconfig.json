@@ -2,7 +2,10 @@
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
-      "@subramanyarao11/flagsmith-experiments-rn": ["./src/index"]
+      "@subramanyarao11/flagsmith-experiments-rn": ["./src/index"],
+      "@subramanyarao11/flagsmith-experiments-rn/react": [
+        "./src/react/index"
+      ]
     },
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,

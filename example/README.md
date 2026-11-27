@@ -19,10 +19,16 @@ The variant is read with a short-lived probe instance (events off, no exposure) 
 ## Run it
 
 1. Start self-hosted Flagsmith: see [`selfhost/README.md`](../selfhost/README.md).
-2. In Flagsmith, create:
-   - a multivariate flag `event_delivery` with control value `stock` and a variant `durable` (key `durable`), split 50/50
-   - metrics on the events `purchase` and `purchase_confirmed`, aggregation "occurrence"
-   - an experiment on `event_delivery` with those metrics, then start it
+2. Create the flag, metrics and running experiment with the seed script (safe to rerun):
+
+   ```sh
+   export FLAGSMITH_API_URL=http://localhost:8000
+   export FLAGSMITH_ADMIN_EMAIL=you@example.com
+   read -rs FLAGSMITH_ADMIN_PASSWORD && export FLAGSMITH_ADMIN_PASSWORD
+   sh selfhost/scripts/seed.sh   # prints the client-side environment key
+   ```
+
+   It creates the multivariate flag `event_delivery` (control `stock`, variant `durable`), metrics on `purchase` and `purchase_confirmed`, and a 50/50 experiment, then starts it. To do it by hand or with a coding agent instead, see [`skills/flagsmith-experiment`](../skills/flagsmith-experiment).
 3. Configure and start the app:
 
    ```sh

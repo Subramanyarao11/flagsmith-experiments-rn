@@ -32,9 +32,10 @@ Then ask the agent something like: "A/B test the checkout button copy: 'Add to c
 | `SKILL.md` | The seven-step workflow and its safety rules |
 | `scripts/preflight.sh` | Read-only: CLI, auth, project and environment, version, warehouse, production warning |
 | `scripts/apply.sh` | `--dry-run` prints the plan; without it creates the flag, keyed variants, metric and experiment, idempotently |
-| `scripts/doctor.sh` | Read-only: status, variant keys, events, exposures, exact event names, sample ratio, plus a scan of the app's code: `enableEvents`, `identify` with a stable ID, `trackEvent` names against the metric, and React Native's in-memory event buffer |
+| `scripts/doctor.sh` | Read-only: status, variant keys, events, exposures, exact event names, sample ratio, plus a scan of the app's code: `enableEvents`, `identify()` or `init({ identity })` with a stable ID, the event names sent (literals and simple constants) against the metric, and React Native's in-memory event buffer. Without a flag (`--app <dir> --event <name>`) it scans only the code |
 | `scripts/results.sh` | Read-only: per-variant numbers, its own sample-ratio check and a recommendation at a 95% threshold |
 | `scripts/ship.sh` | Puts the winner on 100%, completes the experiment, makes its results final, prints the default-flag command for the human |
+| `tests/doctor-app.sh` | Runs the app scan against `example/` (expects 0 fail, 0 warn) and against fixtures with each pitfall; needs no server |
 | `references/api.md` | Endpoints, payloads, Flagsmith behaviour the scripts rely on, and known Flagsmith issues they work around |
 | `references/instrument.md` | SDK changes for the app |
 

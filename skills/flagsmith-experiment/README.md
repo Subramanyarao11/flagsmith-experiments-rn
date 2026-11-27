@@ -91,8 +91,8 @@ The same skill, unchanged, in a second agent. Measured on 27 Nov 2026 with codex
 
 | | With skill | Without |
 | --- | ---: | ---: |
-| Shell commands | 2 | 118 |
+| Shell commands | 23 | 47 |
 | Input tokens | 496,055 (449,920 cached) | 903,610 (833,152 cached) |
 | Output tokens | 6,663 (2,747 reasoning) | 7,103 (2,013 reasoning) |
 
-Both runs found the wrong letter case, the ID that changes on every launch, the missing guardrail event and the missing `eventsApiUrl`. The output saving is small (6%). The gain is 45% less input, 2 shell commands instead of 118, and the skill working unchanged in a second agent.
+Both runs found the wrong letter case, the ID that changes on every launch, the missing guardrail event and the missing `eventsApiUrl`. The output saving is small (6%). The gain is 45% less input, about half the shell commands (23 vs 47), and the skill working unchanged in a second agent.

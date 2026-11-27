@@ -46,10 +46,28 @@ version=$(curl -sf "$FLAGSMITH_API_URL/version/") ||
   die "Experimentation is disabled on $FLAGSMITH_API_URL. Set EXPERIMENTATION_ENABLED=true"
 say "Flagsmith $(printf '%s' "$version" | jq -r .image_tag) at $FLAGSMITH_API_URL"
 
-json() { # json METHOD PATH [BODY]: Admin API call with the user token
-  curl -sf -X "$1" "$FLAGSMITH_API_URL/$2" -H "Authorization: Token $token" \
-    -H 'Content-Type: application/json' ${3:+--data "$3"}
+# json METHOD PATH [BODY]: Admin API call. Prints the response body. On an
+# HTTP error it prints Flagsmith's message to stderr and fails, so callers can
+# stop instead of carrying on with an empty value.
+json() {
+  _out=$(curl -sS -X "$1" "$FLAGSMITH_API_URL/$2" -H 'Content-Type: application/json' \
+    ${token:+-H "Authorization: Token $token"} ${3:+--data "$3"} -w '\n%{http_code}') ||
+    { printf 'ERROR: could not reach %s\n' "$FLAGSMITH_API_URL" >&2; return 1; }
+  _code=$(printf '%s' "$_out" | tail -n 1)
+  _body=$(printf '%s' "$_out" | sed '$d')
+  if [ "$_code" -ge 400 ]; then
+    printf 'Flagsmith answered HTTP %s for %s %s: %s\n' "$_code" "$1" "$2" "$_body" >&2
+    return 1
+  fi
+  printf '%s' "$_body"
 }
+
+# field JSON FILTER: prints a jq field, failing when it is empty or null.
+field() {
+  _v=$(printf '%s' "$1" | jq -r "$2 // empty") && [ -n "$_v" ] && printf '%s' "$_v"
+}
+
+token=
 
 if eval "[ -n \"\${$keyvar:-}\" ]"; then
   say "Using the Master API key in \$$keyvar"
@@ -59,24 +77,28 @@ else
   : "${FLAGSMITH_ADMIN_PASSWORD:?set FLAGSMITH_ADMIN_PASSWORD}"
   creds=$(jq -nc --arg e "$FLAGSMITH_ADMIN_EMAIL" --arg p "$FLAGSMITH_ADMIN_PASSWORD" '{email: $e, password: $p}')
   if [ "$(printf '%s' "$version" | jq -r '.self_hosted_data.has_users')" = false ]; then
-    token=$(curl -sf -X POST "$FLAGSMITH_API_URL/api/v1/auth/users/" -H 'Content-Type: application/json' \
-      --data "$(printf '%s' "$creds" | jq -c '. + {re_password: .password, first_name: "Admin", last_name: "User"}')" | jq -r .key) ||
-      die "Could not create the first user"
+    r=$(json POST api/v1/auth/users/ \
+      "$(printf '%s' "$creds" | jq -c '. + {re_password: .password, first_name: "Admin", last_name: "User"}')") ||
+      die "Could not create the first user (see Flagsmith's message above; a password it rejects is the usual cause)"
+    token=$(field "$r" .key) || die "Signing up returned no token"
     say "Created the first user $FLAGSMITH_ADMIN_EMAIL"
   else
-    token=$(curl -sf -X POST "$FLAGSMITH_API_URL/api/v1/auth/login/" -H 'Content-Type: application/json' --data "$creds" | jq -r .key) ||
-      die "Login failed for $FLAGSMITH_ADMIN_EMAIL"
+    r=$(json POST api/v1/auth/login/ "$creds") || die "Login failed for $FLAGSMITH_ADMIN_EMAIL"
+    token=$(field "$r" .key) || die "Login returned no token"
   fi
-  org_id=$(json GET api/v1/organisations/ | jq -r --arg n "$ORG_NAME" '.results[] | select(.name == $n) | .id' | head -1)
+  r=$(json GET api/v1/organisations/) || die "Could not list organisations"
+  org_id=$(printf '%s' "$r" | jq -r --arg n "$ORG_NAME" '.results[] | select(.name == $n) | .id' | head -1)
   if [ -z "$org_id" ]; then
-    org_id=$(json POST api/v1/organisations/ "$(jq -nc --arg n "$ORG_NAME" '{name: $n}')" | jq -r .id) ||
+    r=$(json POST api/v1/organisations/ "$(jq -nc --arg n "$ORG_NAME" '{name: $n}')") ||
       die "Could not create organisation $ORG_NAME"
+    org_id=$(field "$r" .id) || die "Creating organisation $ORG_NAME returned no id"
     say "Created organisation $ORG_NAME ($org_id)"
   fi
   mk=$(json POST "api/v1/organisations/$org_id/master-api-keys/" \
     "$(jq -nc --arg n "seed-$(date +%s)" '{name: $n, is_admin: true}')") || die "Could not create a temporary Master API key"
-  prefix=$(printf '%s' "$mk" | jq -r .prefix)
-  export "$keyvar=$(printf '%s' "$mk" | jq -r .key)"
+  prefix=$(field "$mk" .prefix) || die "The temporary Master API key has no prefix"
+  mkey=$(field "$mk" .key) || die "The temporary Master API key was not returned"
+  export "$keyvar=$mkey"
   trap 'json DELETE "api/v1/organisations/$org_id/master-api-keys/$prefix/" >/dev/null || say "WARN could not revoke temporary key $prefix"' EXIT
 fi
 [ -n "$org_id" ] || die "No organisation found"

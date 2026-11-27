@@ -24,9 +24,10 @@
     "example": "yarn workspace @subramanyarao11/flagsmith-experiments-rn-example",
     "clean": "del-cli lib",
     "prepare": "bob build",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p scripts/simulate",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
-    "test": "jest"
+    "test": "jest",
+    "simulate": "node --import tsx --import ./scripts/simulate/register.mjs scripts/simulate/sessions.ts"
   },
   "keywords": [
     "react-native",
@@ -73,6 +74,7 @@
     "react": "19.3.0",
     "react-native": "0.88.1",
     "react-native-builder-bob": "^0.44.1",
+    "tsx": "^4.23.15",
     "typescript": "^6.0.3"
   },
   "peerDependencies": {

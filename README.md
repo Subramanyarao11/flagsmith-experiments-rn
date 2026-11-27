@@ -2,6 +2,8 @@
 
 Reliable Flagsmith experiments on mobile. A React Native package that stops experiment events from being lost when people close the app, an Agent Skill that runs a whole experiment with the Flagsmith CLI, and a self-hosted starter to try both. Community project, not affiliated with Flagsmith.
 
+**Try it:** the [live shop](https://flagsmith-experiments-rn.onrender.com) runs the experiment below against a self-hosted Flagsmith. Buy something, then close the tab.
+
 ## The problem
 
 Flagsmith Experimentation decides a winner from two kinds of events: an exposure when someone sees a variant, and a conversion when they do the thing you care about. The official `@flagsmith/react-native` SDK (12.6.0) keeps both in memory and sends them every 10 seconds. Since 12.5.0 it retries failed batches, but only while the app is still running.
@@ -74,7 +76,8 @@ Without Flagsmith there is nothing to measure: no assignment, no exposures, no r
 | Track 01: real test | Live experiment with ground truth, guardrail metric and sample-ratio check; simulator for a controlled measurement |
 | Track 03: open source | Self-hosted, Render Blueprint, seed script, reusable npm package with an Expo example |
 | Track 04: whole job, safely | Seven steps from request to shipped winner; dry-run plans, no `--yes`, production needs the exact environment name |
-| Track 04: token efficiency | Diagnosing a broken experiment: 1,588 output tokens with the skill against 5,054 without, and the skill found more ([method and full table](skills/flagsmith-experiment/README.md#token-use)) |
+| Track 04: token efficiency | Diagnosing a broken experiment: 1,588 output tokens with the skill against 5,054 without, and the skill found more. The recorded demo run (request to results, five turns) used 5,655 output tokens. In Codex, the same diagnosis took 45% less input and 39% fewer commands ([method and full tables](skills/flagsmith-experiment/README.md#token-use)) |
+| Upstream contributions | Fixes sent to Flagsmith for two bugs met while building, with measurements: web SDK events lost when a tab closes ([flagsmith-js-client#446](https://github.com/Flagsmith/flagsmith-js-client/pull/446): 0 of 16 events delivered before, 16 of 16 after, in Chrome), and ~3 s self-hosted SDK requests from Postgres JIT ([flagsmith#9142](https://github.com/Flagsmith/flagsmith/pull/9142): 1,899 ms to 0.57 ms for the lookup) |
 | Developer tools | `<ExperimentDebugPanel />` and `useDurableEvents()` show assignment and queue activity in the app without recording exposures; the skill's doctor checks an app's code with no server |
 
 ## Quick start
@@ -178,9 +181,10 @@ Pass `durable={null}` for users on the stock SDK.
 Found while building, and handled by the skill or the setup:
 
 - A variant without a key records no exposures for any variant, control included ([`references/api.md`](skills/flagsmith-experiment/references/api.md)).
-- Completing an experiment does not ship anything: its split keeps serving ([Flagsmith#9120](https://github.com/Flagsmith/flagsmith/issues/9120)). The skill moves 100% to the winner before completing.
+- Before 2.295.0, completing an experiment did not ship anything: its split kept serving ([Flagsmith#9120](https://github.com/Flagsmith/flagsmith/issues/9120)). 2.295.0 asks for a rollout decision on completion. The skill's ship step moves 100% to the winner before completing, which works on either version.
 - `srm_p_value` can be null ([Flagsmith#9128](https://github.com/Flagsmith/flagsmith/issues/9128)); the doctor computes its own chi-square test.
-- With Postgres JIT on, self-hosted SDK requests can take ~3 s and events time out ([Flagsmith#9132](https://github.com/Flagsmith/flagsmith/issues/9132)); our Compose file turns JIT off.
+- With Postgres JIT on, self-hosted SDK requests can take ~3 s and events time out ([Flagsmith#9132](https://github.com/Flagsmith/flagsmith/issues/9132)). The cause is a `UNION` in the environment lookup whose cost crosses the JIT threshold; we sent a fix ([#9142](https://github.com/Flagsmith/flagsmith/pull/9142)), and our Compose file turns JIT off meanwhile.
+- The web SDK sends nothing when a tab closes, and its default `fetch` is an XMLHttpRequest polyfill, so even a `pagehide` flush is cancelled ([flagsmith-js-client#445](https://github.com/Flagsmith/flagsmith-js-client/issues/445)). We sent a fix that uses `keepalive` requests ([#446](https://github.com/Flagsmith/flagsmith-js-client/pull/446)).
 - The CLI reads a host-scoped key variable for self-hosted instances, and a hyphen in the host becomes a double underscore.
 - `getExperimentFlag()` deduplicates exposures only until the next flush, so calling it on every render records an exposure after each flush. Call it once when the screen opens; read later values with `getState()` or `getValue()`.
 - Self-hosted Flagsmith without a licence allows one project per organisation; the seed script says so and how to proceed.

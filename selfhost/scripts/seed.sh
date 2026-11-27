@@ -4,8 +4,8 @@
 #
 # Creates: organisation, project, environment, a Postgres warehouse connection
 # (Flagsmith's own database), the multivariate flag event_delivery (control
-# "stock", variant key "durable"), the metric purchase (occurrence) and a
-# running 50/50 experiment. Prints the client-side environment key.
+# "stock", variant key "durable"), the metrics purchase and purchase_confirmed
+# (occurrence; see example/README.md) and a running 50/50 experiment. Prints the client-side environment key.
 #
 # Credentials come from the environment, never from a file:
 #   FLAGSMITH_API_URL          default http://localhost:8000
@@ -110,7 +110,8 @@ fi
 
 # The experiment itself, through the Agent Skill's own script.
 sh "$SKILL/apply.sh" --feature event_delivery --control stock --variant durable=durable \
-  --event purchase --metric purchase --aggregation occurrence --direction up --split 50 \
+  --event purchase --metric purchase --secondary-event purchase_confirmed \
+  --aggregation occurrence --direction up --split 50 \
   --name "Durable event delivery" \
   --hypothesis "Persisting experiment events records more purchases than the in-memory SDK queue" \
   --start

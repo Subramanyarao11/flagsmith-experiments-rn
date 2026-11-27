@@ -35,6 +35,22 @@ jobs:
         with:
           configFile: commitlint.config.mjs
 
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # SC2034: variables set in lib.sh and read by the scripts that source it.
+      - name: Shellcheck
+        run: |
+          (cd skills/flagsmith-experiment/scripts && shellcheck -x -S warning -e SC2034 ./*.sh)
+          shellcheck -x -S warning -e SC2034 skills/flagsmith-experiment/tests/*.sh selfhost/scripts/*.sh
+
+      # Runs under dash, Ubuntu's /bin/sh, to keep the scripts POSIX.
+      - name: Skill doctor app scan
+        run: sh skills/flagsmith-experiment/tests/doctor-app.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:

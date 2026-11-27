@@ -1,0 +1,59 @@
+# Render Blueprint: Flagsmith with Experimentation, storing SDK events in Postgres.
+# Setup steps and costs: selfhost/README.md, "Deploy on Render".
+# When creating the Blueprint in Render, set the file path to selfhost/render.yaml.
+
+services:
+  - type: web
+    name: flagsmith
+    runtime: image
+    image:
+      # Same version as docker-compose.yml. The image's default command,
+      # migrate-and-serve, applies database migrations on every start.
+      url: docker.io/flagsmith/flagsmith:2.290.0
+    plan: 0.5c-512mb # Free web services sleep after 15 minutes idle.
+    region: singapore
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: flagsmith-db
+          property: connectionString
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: WAREHOUSE_CREDENTIALS_SECRET
+        generateValue: true
+      # Prompted once at Blueprint creation: your service hostname,
+      # for example flagsmith-abcd.onrender.com.
+      - key: DJANGO_ALLOWED_HOSTS
+        sync: false
+      - key: FLAGSMITH_DOMAIN
+        sync: false
+      # Flagsmith's server always binds 0.0.0.0:8000.
+      - key: PORT
+        value: '8000'
+      - key: ENVIRONMENT
+        value: production
+      - key: USE_POSTGRES_FOR_ANALYTICS
+        value: 'true'
+      # Run background tasks in the web process; no separate worker service.
+      - key: TASK_RUN_METHOD
+        value: SEPARATE_THREAD
+      - key: EXPERIMENTATION_ENABLED
+        value: 'true'
+      - key: GUNICORN_WORKERS
+        value: '1'
+      - key: GUNICORN_THREADS
+        value: '4'
+      # Set to 'true' as soon as your admin account exists.
+      - key: PREVENT_SIGNUP
+        value: 'false'
+
+databases:
+  - name: flagsmith-db
+    databaseName: flagsmith
+    # Free databases expire after 30 days. Use 0.1c-256mb for anything longer.
+    plan: free
+    region: singapore
+    postgresMajorVersion: '15'
+    # Reachable only from Render services in the same region, not the internet.
+    ipAllowList: []

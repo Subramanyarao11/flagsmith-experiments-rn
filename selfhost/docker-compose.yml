@@ -1,0 +1,73 @@
+# Self-hosted Flagsmith with Experimentation, for local development and demos.
+# Based on https://github.com/Flagsmith/flagsmith/blob/main/docker-compose.yml.
+#
+# Differences from upstream:
+# - Secrets come from selfhost/.env (copy .env.example). Nothing is hardcoded.
+# - Ports bind to 127.0.0.1 unless FLAGSMITH_BIND_ADDRESS says otherwise.
+# - The image tag is pinned. Change FLAGSMITH_IMAGE_TAG deliberately.
+
+name: flagsmith-selfhost
+
+x-flagsmith-env: &flagsmith-env
+  DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in selfhost/.env}@postgres:5432/flagsmith
+  DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?set DJANGO_SECRET_KEY in selfhost/.env}
+  WAREHOUSE_CREDENTIALS_SECRET: ${WAREHOUSE_CREDENTIALS_SECRET:?set WAREHOUSE_CREDENTIALS_SECRET in selfhost/.env}
+  DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+  FLAGSMITH_DOMAIN: ${FLAGSMITH_DOMAIN:-localhost:8000}
+  ENVIRONMENT: production
+  USE_POSTGRES_FOR_ANALYTICS: 'true'
+  TASK_RUN_METHOD: TASK_PROCESSOR
+  PREVENT_SIGNUP: ${PREVENT_SIGNUP:-false}
+  # Stores SDK events in the Postgres database above. Each environment still
+  # needs a warehouse connection; see selfhost/README.md.
+  EXPERIMENTATION_ENABLED: 'true'
+
+volumes:
+  pgdata:
+
+services:
+  postgres:
+    image: postgres:15.5-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in selfhost/.env}
+      POSTGRES_DB: flagsmith
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -d flagsmith -U postgres']
+      interval: 2s
+      timeout: 2s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
+  migrate-db:
+    image: docker.flagsmith.com/flagsmith/flagsmith:${FLAGSMITH_IMAGE_TAG:-2.290.0}
+    command: [migrate]
+    environment:
+      <<: *flagsmith-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  flagsmith:
+    image: docker.flagsmith.com/flagsmith/flagsmith:${FLAGSMITH_IMAGE_TAG:-2.290.0}
+    command: [serve]
+    environment:
+      <<: *flagsmith-env
+    ports:
+      - ${FLAGSMITH_BIND_ADDRESS:-127.0.0.1}:8000:8000
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  flagsmith-task-processor:
+    image: docker.flagsmith.com/flagsmith/flagsmith:${FLAGSMITH_IMAGE_TAG:-2.290.0}
+    command: [run-task-processor]
+    environment:
+      <<: *flagsmith-env
+    depends_on:
+      migrate-db:
+        condition: service_completed_successfully
+    restart: unless-stopped

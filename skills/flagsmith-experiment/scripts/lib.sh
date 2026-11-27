@@ -1,0 +1,63 @@
+# Shared helpers for the flagsmith-experiment scripts. Source it; do not run it.
+# Credentials and context come from the Flagsmith CLI: FLAGSMITH_API_URL, the
+# API key variable the CLI asks for, FLAGSMITH_PROJECT / FLAGSMITH_ENVIRONMENT
+# or flagsmith.json. Nothing here stores or prints a secret.
+
+export FLAGSMITH_NO_INPUT=1
+
+die() {
+  printf 'ERROR: %s\n' "$*" >&2
+  exit 2
+}
+
+need() {
+  command -v "$1" >/dev/null 2>&1 || die "$1 is not installed. $2"
+}
+
+# fs <args>: the Flagsmith CLI, never interactive, with stderr (success
+# chatter and errors) dropped. Callers check the exit status.
+fs() {
+  flagsmith "$@" 2>/dev/null
+}
+
+# ctx: resolves PROJECT_ID, PROJECT_NAME, ENV_KEY, ENV_NAME, API_URL, EB (the
+# environment-scoped Admin API path). Dies with a fix when something is unset.
+ctx() {
+  need flagsmith "Install it: brew install Flagsmith/tap/flagsmith (or curl -fsSL https://get.flagsmith.com | sh)."
+  need jq "Install jq: https://jqlang.org/download/"
+  _c=$(flagsmith config --json 2>/dev/null) || die "flagsmith config failed. Run: flagsmith config"
+  API_URL=$(printf '%s' "$_c" | jq -r '.apiUrl.value')
+  _p=$(printf '%s' "$_c" | jq -r '.project.value // empty')
+  ENV_KEY=$(printf '%s' "$_c" | jq -r '.environment.value // empty')
+  [ -n "$_p" ] || die "No project selected. Set FLAGSMITH_PROJECT=<id or name>, pass -p, or run: flagsmith init"
+  [ -n "$ENV_KEY" ] || die "No environment selected. Set FLAGSMITH_ENVIRONMENT=<client-side key> (see: flagsmith environment list)"
+  if ! _pj=$(flagsmith project get "$_p" --jq '{id,name}' 2>&1); then
+    die "Cannot read project $_p: $(printf '%s' "$_pj" | head -1)"
+  fi
+  PROJECT_ID=$(printf '%s' "$_pj" | jq -r .id)
+  PROJECT_NAME=$(printf '%s' "$_pj" | jq -r .name)
+  ENV_NAME=$(fs environment get "$ENV_KEY" --jq .name) || die "Environment $ENV_KEY not found in project $PROJECT_NAME. See: flagsmith environment list"
+  EB="api/v1/environments/$ENV_KEY"
+}
+
+# is_production <environment name>: true for names that look like production.
+is_production() {
+  printf '%s' "$1" | grep -Eiq '(^|[^a-z])(prod|production|live|prd)([^a-z]|$)'
+}
+
+# experiment_for <feature id>: newest experiment for the feature that is not
+# completed, else the newest completed one. Prints "id status" or nothing.
+experiment_for() {
+  fs api "$EB/experiments/?page_size=100" --jq "[.results[] | select(.feature.id == $1)]
+    | (map(select(.status != \"completed\")) + map(select(.status == \"completed\")))
+    | first // empty | \"\(.id) \(.status)\""
+}
+
+line() {
+  # line <PASS|WARN|FAIL> <check> <detail> [fix]
+  if [ -n "${4:-}" ]; then
+    printf '%s %s: %s -> fix: %s\n' "$1" "$2" "$3" "$4"
+  else
+    printf '%s %s: %s\n' "$1" "$2" "$3"
+  fi
+}

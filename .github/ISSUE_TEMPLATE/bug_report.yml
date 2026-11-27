@@ -40,11 +40,17 @@ body:
     validations:
       required: true
   - type: textarea
-    id: react-native-info
+    id: environment-info
     attributes:
       label: Environment info
-      description: Run `react-native info` in your terminal and paste the results here.
-      render: shell
+      description: Include your Node.js, Yarn, React Native, Expo, and library versions, plus the target platform.
+      placeholder: |
+        Node.js:
+        Yarn:
+        React Native:
+        Expo:
+        Library:
+        Target platform:
     validations:
       required: true
   - type: textarea

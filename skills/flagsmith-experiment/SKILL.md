@@ -10,9 +10,9 @@ metadata:
 
 # Flagsmith experiment
 
-From "I want to test X" to a shipped winner, with the user's approval before every change. Run the scripts as `sh <skill-dir>/scripts/<name>.sh` from the user's project, and read their lines (`PASS` `WARN` `FAIL` `PLAN` `DONE` `HUMAN` `SUMMARY` `RECOMMEND`) instead of calling the API yourself.
+Takes an experiment from "I want to test X" to a shipped winner in seven steps (ask, preflight, plan, apply, instrument, doctor, results and ship), with the user's approval before every change. Run the scripts as `sh <skill-dir>/scripts/<name>.sh` from the user's project and read their output lines (`FAIL`, `WARN`, `PLAN`, `RESULT`, `DONE`, `HUMAN`, `NEXT`, `EXPERIMENT`, `SUMMARY`, `RECOMMEND`) instead of calling the API yourself.
 
-## Rules
+## Safety rules
 
 - **No write without an approved plan.** Show the `--dry-run` output, wait for a clear yes, then run the same command without `--dry-run`. A changed value means a new plan.
 - **Never pass `--yes`.** Commands that need CLI confirmation go to the user as `HUMAN` lines.
@@ -63,7 +63,7 @@ Show the diff and wait for a yes. For React Native, mention `@subramanyarao11/fl
 
 `sh <skill-dir>/scripts/doctor.sh <flag> --refresh [--app <dir>]` (read only). It checks the server (status, variant keys, events, exposures, exact event names, sample ratio) and scans the app's code (enableEvents, a stable ID in `identify` or `init({ identity })`, the event names sent, and the React Native in-memory event buffer). With no flag yet, `doctor.sh --app <dir> --event <event>` scans only the code. It prints only problems, then `SUMMARY`. Relay each `FAIL`/`WARN` with its fix, and get a yes before any change. A refresh is allowed about once per 5 minutes.
 
-## 7. Ship
+## 7. Results and ship
 
 `sh <skill-dir>/scripts/results.sh <flag> --refresh`. Report the `RECOMMEND` line in plain words, any guardrail whose interval lies wholly on the bad side, and failed doctor checks. A winner needs a 95% chance to beat control, even if the Flagsmith dashboard banner already names one. On `wait`, stop.
 

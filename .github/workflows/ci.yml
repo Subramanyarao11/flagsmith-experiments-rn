@@ -117,8 +117,10 @@ jobs:
           npm install --save-dev typescript@6.0.3
           cat > consumer-check.ts <<'EOF'
           import * as experiments from '@subramanyarao11/flagsmith-experiments-rn';
+          import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';
 
           const publicApi: typeof experiments = experiments;
-          console.log(publicApi);
+          const debugPanel: typeof ExperimentDebugPanel = ExperimentDebugPanel;
+          console.log(publicApi, debugPanel);
           EOF
           npx tsc --noEmit --skipLibCheck --moduleResolution bundler --module esnext --target es2020 --lib es2020,dom consumer-check.ts

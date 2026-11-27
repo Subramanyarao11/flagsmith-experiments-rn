@@ -8,15 +8,20 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { ExperimentDebugPanel } from '@subramanyarao11/flagsmith-experiments-rn/react';
 import { Button } from './Button';
-import { PURCHASE_EVENT, readConfig, type AppConfig } from './config';
+import {
+  FLAG_NAME,
+  PURCHASE_EVENT,
+  readConfig,
+  type AppConfig,
+} from './config';
 import {
   recordGroundTruth,
   resetUserId,
   startSession,
   type Session,
 } from './experiment';
-import { DebugPanel } from './DebugPanel';
 
 const PRODUCT = {
   name: 'Trail Runner Backpack',
@@ -130,7 +135,17 @@ function Shop({ config }: { config: AppConfig }) {
             />
           </View>
         )}
-        <DebugPanel session={session} onNewShopper={newShopper} />
+        <ExperimentDebugPanel
+          durable={session.durable}
+          flagsmith={session.flagsmith}
+          flagName={FLAG_NAME}
+          identity={session.userId}
+        />
+        <Button
+          variant="secondary"
+          label="Start as a new shopper"
+          onPress={newShopper}
+        />
       </ScrollView>
     </SafeAreaView>
   );

@@ -56,7 +56,7 @@ services:
     environment:
       <<: *flagsmith-env
     ports:
-      - ${FLAGSMITH_BIND_ADDRESS:-127.0.0.1}:8000:8000
+      - ${FLAGSMITH_BIND_ADDRESS:-127.0.0.1}:${FLAGSMITH_PORT:-8000}:8000
     depends_on:
       migrate-db:
         condition: service_completed_successfully

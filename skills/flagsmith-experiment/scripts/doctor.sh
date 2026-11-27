@@ -71,7 +71,11 @@ else
   names=$(fs api "$EB/warehouse-connections/$1/events/" --jq '.events[]') || names=""
 fi
 
-if printf '%s\n' "$names" | grep -qx '\$flag_exposure'; then
+# Without a warehouse the received event names cannot be read, so the name
+# checks below would only repeat the warehouse FAIL.
+if [ -z "$wh" ]; then
+  facts="$facts${facts:+; }event names not checked (no warehouse)"
+elif printf '%s\n' "$names" | grep -qx '\$flag_exposure'; then
   pass
 else
   fail exposure-events "no \$flag_exposure events" "read the flag with flagsmith.getExperimentFlag('$feature') after identify(), not getValue/hasFeature"
@@ -82,7 +86,9 @@ for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
   mname=$(printf '%s' "$m" | cut -f1) mev=$(printf '%s' "$m" | cut -f2)
   events="$events$mev
 "
-  if printf '%s\n' "$names" | grep -qxF -- "$mev"; then
+  if [ -z "$wh" ]; then
+    :
+  elif printf '%s\n' "$names" | grep -qxF -- "$mev"; then
     pass
   elif near=$(printf '%s\n' "$names" | grep -ixF -- "$mev" | head -1) && [ -n "$near" ]; then
     fail "metric:$mname" "metric counts \"$mev\" but the app sends \"$near\" (names are case-sensitive; unmatched events are dropped)" \

@@ -1,0 +1,40 @@
+# Example: does event loss bias your experiment?
+
+A one-screen shop that runs a real Flagsmith experiment on its own event delivery. Each shopper is assigned a variant of the multivariate flag `event_delivery`:
+
+| Variant | Event delivery |
+| --- | --- |
+| `stock` (control) | `@flagsmith/react-native` exactly as shipped: in-memory buffer, 10 s flush |
+| `durable` | This package: events persisted to AsyncStorage, 1 s flush, flush on background, delivery on next launch |
+
+Tapping **Buy now** records two events:
+
+- `purchase`, through the variant's delivery path. This is the experiment's primary metric.
+- `purchase_confirmed`, sent immediately and awaited before the thank-you screen, independent of either path. This is the ground truth.
+
+Both variants have the same real purchase rate, so any gap between `purchase` and `purchase_confirmed` within a variant is events lost on the way.
+
+The variant is read with a short-lived probe instance (events off, no exposure) before the real SDK starts, so each group gets its own delivery configuration from the first event.
+
+## Run it
+
+1. Start self-hosted Flagsmith: see [`selfhost/README.md`](../selfhost/README.md).
+2. In Flagsmith, create:
+   - a multivariate flag `event_delivery` with control value `stock` and a variant `durable` (key `durable`), split 50/50
+   - metrics on the events `purchase` and `purchase_confirmed`, aggregation "occurrence"
+   - an experiment on `event_delivery` with those metrics, then start it
+3. Configure and start the app:
+
+   ```sh
+   cp example/.env.example example/.env   # set the environment key and API URL
+   yarn
+   yarn example start
+   ```
+
+   Open it in Expo Go on a simulator or phone. The package is JavaScript only, so no development build is needed.
+
+**Show experiment details** at the bottom shows the shopper ID, variant, queue activity, and a button to start over as a new shopper.
+
+## Try the difference yourself
+
+Buy, then within a few seconds swipe the app away. Do it once as a `stock` shopper and once as a `durable` shopper (start as a new shopper until you get each). In the Flagsmith experiment results, the `stock` purchase is missing while its `purchase_confirmed` is there; the `durable` purchase arrives.

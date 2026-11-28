@@ -192,7 +192,7 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 **Delivery rules**, matching Flagsmith's SDK specification: 2xx is delivered; 408, 429, 502, 503, 504, network errors and timeouts are retried with exponential backoff and full jitter; 401 or 403 drops every queued event for that environment key; a 413 on a merged request retries batches one at a time; any other status, including 500, drops the batch. Events older than the server accepts (10 days) are dropped before sending, and the oldest events go first when the queue is full.
 
-**Limits:** with write-through, an event is in storage one write after it is tracked; a kill during that write (about a millisecond) can still lose it, and MMKV narrows it further because its writes are synchronous. Without `attach()`, events wait for the SDK's `flushInterval`. Delivery happens while the app runs, or in a background task you schedule (below); iOS and Android decide when that runs.
+**Limits:** with write-through, an event is in storage one write after it is tracked; a kill during that write (about a millisecond) can still lose it, and MMKV narrows it further because its writes are synchronous. Without `attach()`, events wait for the SDK's `flushInterval`. Delivery happens while the app runs, or in a background task (below) that iOS and Android run when they decide to.
 
 **Cost:** the queue is stored as one value that is rewritten on each save. Saving a batch took about 0.15 ms with a short queue, 1 ms with 1,000 events waiting and 4 ms (p95 9 ms) at the 5,000-event cap, measured in Node on a laptop with file-backed storage. Expect a phone to be slower. Each event takes about 290 bytes, so a full queue is about 1.4 MB; lower `maxQueuedEvents` if storage is tight.
 
@@ -212,21 +212,26 @@ Options: `storage` (required), `fetch`, `enabled`, `maxQueuedEvents` (5000), `ma
 
 ### Background delivery
 
-Events saved before a kill are delivered when the app next opens. To send them without waiting for that, call `flush()` from a background task. With Expo:
+Events saved before a kill are delivered when the app next opens. To send them without waiting for that, the optional `@subramanyarao11/flagsmith-experiments-rn/background` entry runs delivery from a background task, using `expo-task-manager` and `expo-background-task`:
 
-```ts
-import * as BackgroundTask from 'expo-background-task';
-import * as TaskManager from 'expo-task-manager';
-import { durable } from './flagsmith'; // the same instance the app attaches
-
-TaskManager.defineTask('flagsmith-events', async () => {
-  await durable.flush(); // never rejects; failures stay queued
-  return BackgroundTask.BackgroundTaskResult.Success;
-});
-BackgroundTask.registerTaskAsync('flagsmith-events', { minimumInterval: 15 });
+```sh
+npx expo install expo-task-manager expo-background-task
 ```
 
-Use the same `durable` instance as the app: a second instance on the same `storageKey` keeps its own copy of the queue and can overwrite the first's writes. The OS decides when the task runs, often much later than the interval, so treat it as a bonus, not a guarantee. Not yet tested on a device.
+```ts
+import { registerBackgroundDelivery } from '@subramanyarao11/flagsmith-experiments-rn/background';
+
+durable.attach(flagsmith);
+registerBackgroundDelivery(durable); // optional: { taskName, minimumIntervalMinutes }
+```
+
+- Importing the entry defines its task, so import it from a module that loads at startup, not only inside a component. A custom `taskName` is defined when `registerBackgroundDelivery` is called.
+- The task calls `durable.flush()` and returns `Failed` if delivery failed and the events stay queued, `Success` otherwise. Calling it again is safe: the task is registered once and delivers the latest instance. `unregisterBackgroundDelivery()` stops it.
+- Pass the same `durable` instance the app attaches. A second instance on the same `storageKey` keeps its own copy of the queue and can overwrite the first's writes.
+- On a launch straight into the background no component mounts, so the task delivers only if the instance was created and registered at module load. Otherwise it does nothing that run and the events wait for the next launch.
+- Where background tasks are unavailable (web, the iOS simulator), registering resolves without doing anything. The main entry does not import these modules, so web and Node apps don't need them.
+
+**The OS decides when the task runs.** `minimumIntervalMinutes` is a minimum (15 at least; Expo's default is 12 hours), and iOS may wait hours, often until the device is charging. It does not run after the user force-quits the app on iOS, nor without network or with a low battery. Treat it as a bonus on top of delivery at the next launch, not a guarantee.
 
 ### React
 

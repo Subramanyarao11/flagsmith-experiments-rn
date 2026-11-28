@@ -54,6 +54,9 @@ jobs:
       - name: Skill delivery check
         run: sh skills/flagsmith-experiment/tests/delivery.sh
 
+      - name: Skill results
+        run: sh skills/flagsmith-experiment/tests/results.sh
+
       - name: Experiment agent gate
         run: sh .github/experiment-agent/test-gate.sh
 

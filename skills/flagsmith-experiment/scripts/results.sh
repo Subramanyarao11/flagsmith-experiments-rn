@@ -64,18 +64,21 @@ deliv=""
 [ -z "$truth" ] || deliv=$(delivery "$r" "$x" "$truth")
 
 jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" --arg srm "$srmv" --arg deliv "$deliv" '
-  def pct: . * 1000 | round / 10 | tostring + "%";
-  def spct: (if . >= 0 then "+" else "" end) + (. | pct);
+  def pct: if type == "number" then . * 1000 | round / 10 | tostring + "%" else "-" end;
+  def spct: if type == "number" then (if . >= 0 then "+" else "" end) + (. | pct) else "-" end;
+  # Inference entries without numbers (a variant with no control to compare) are left out.
+  def usable: with_entries(select(.value.chance_to_win | type == "number"));
   $r.payload as $p | $x.metrics[0] as $meta
-  | ([$p.metrics[] | select(.metric_id == $meta.metric)] | first // $p.metrics[0]) as $m
+  | ([$p.metrics[] | select(.metric_id == $meta.metric)] | first // $p.metrics[0]) as $m0
+  | ($m0 | .inference = ((.inference // {}) | usable)) as $m
   | (if $meta.aggregation == "occurrence" then "converted" else "mean" end) as $label
   | "EXPERIMENT \($xid) \"\($x.name)\" \($x.status), metric \($meta.metric_name) (\($meta.aggregation), expected to \($meta.expected_direction)), results as of \($r.as_of)\(if $x.status == "completed" and ($r.is_final | not) then " (NOT final: Flagsmith#9129, rerun with --refresh after the 5-minute limit)" elif $r.is_final then " (final)" else "" end), sample ratio \($srm | sub("^(PASS|WARN) "; ""))",
     ($m.variants | to_entries[] | .key as $k | .value as $v | ($m.inference[$k] // null) as $i
       | "VARIANT \($k) n=\($v.n) \($label)=\(if $v.n > 0 then ($v.sum / $v.n | if $label == "converted" then pct else (. * 1000 | round / 1000 | tostring) end) else "-" end)"
-        + (if $i == null then " (baseline)"
+        + (if $i == null then (if $k == "control" then " (baseline)" else " (not compared: control has no results yet)" end)
            else " lift=\($i.lift | spct) CI[\($i.ci_low | spct), \($i.ci_high | spct)] chance_to_beat_control=\($i.chance_to_win | pct)" end)),
     ($x.metrics[1:][] as $g | ([$p.metrics[] | select(.metric_id == $g.metric)] | first) as $gm | select($gm != null)
-      | $gm.inference | to_entries[]
+      | ($gm.inference // {}) | usable | to_entries[]
       | "GUARDRAIL \($g.metric_name) (expected to \($g.expected_direction)) \(.key): lift=\(.value.lift | spct) CI[\(.value.ci_low | spct), \(.value.ci_high | spct)]"),
     (if $deliv != "" then "DELIVERY \($deliv)" else empty end),
     (if ($srm | startswith("FAIL")) then "RECOMMEND wait: sample ratio mismatch (\($srm | ltrimstr("FAIL "))); fix assignment before trusting results (run doctor.sh)"

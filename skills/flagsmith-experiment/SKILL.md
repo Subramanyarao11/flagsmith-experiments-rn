@@ -27,6 +27,7 @@ In one message, ask only for what is missing, and suggest defaults:
 
 - the flag name, the control value and one `key=value` per variant (`control` is a reserved key)
 - the exact success event name (case-sensitive) and whether more is better, plus optional guardrail events (`refund`, lower is better)
+- for client-side success events: whether the backend can record the same action (for example `purchase_confirmed` from the order service). Add it as a secondary event; it is the ground truth that tells lost events from a real lift
 - the environment (default: the one preflight resolves)
 
 ## 2. Preflight
@@ -65,7 +66,7 @@ Show the diff and wait for a yes. For React Native, mention `@subramanyarao11/fl
 
 ## 7. Results and ship
 
-`sh <skill-dir>/scripts/results.sh <flag> --refresh`. Report the `RECOMMEND` line in plain words, any guardrail whose interval lies wholly on the bad side, and failed doctor checks. A winner needs a 95% chance to beat control, even if the Flagsmith dashboard banner already names one. On `wait`, stop.
+`sh <skill-dir>/scripts/results.sh <flag> --refresh [--truth <metric>]`. Pass `--truth` when a secondary metric records the primary action server side; a `DELIVERY FAIL` means one variant loses more events than another, so its lift is not real. Report the `RECOMMEND` line in plain words, any guardrail whose interval lies wholly on the bad side, and failed doctor checks. A winner needs a 95% chance to beat control, even if the Flagsmith dashboard banner already names one. On `wait`, stop.
 
 To ship, run `sh <skill-dir>/scripts/ship.sh <flag> --winner <key|control> --dry-run`. Say that completing cannot be undone, and wait for a yes. Then run it without `--dry-run`. Pass on the `HUMAN` command (the environment default for everyone outside the experiment), any `WARN` about final results, and the `NEXT` cleanup.
 

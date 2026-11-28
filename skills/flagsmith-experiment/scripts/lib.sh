@@ -77,6 +77,44 @@ exposures_of() {
     | group_by(.key) | map({key: .[0].key, value: (map(.value) | add)}) | from_entries'
 }
 
+# delivery <results json> <experiment json> <truth metric name>: one
+# "PASS|FAIL|WARN <detail>" line comparing, per variant, how many conversions
+# of the primary metric reached Flagsmith against a ground-truth metric for the
+# same action that is recorded where events cannot get lost (a server, a
+# payment webhook). If one variant delivers a different share of its events,
+# the primary metric's lift measures delivery, not behaviour. Two-proportion
+# z-test against control at p < 0.001 (|z| > 3.29), like the sample ratio check.
+delivery() {
+  jq -rn --argjson r "$1" --argjson x "$2" --arg t "$3" '
+    def pct: . * 1000 | round / 10 | tostring + "%";
+    ($x.metrics[0]) as $pm
+    | ([$x.metrics[] | select(.metric_name == $t)] | first) as $tm
+    | ([$r.payload.metrics[] | select(.metric_id == $pm.metric)] | first) as $p
+    | (if $tm == null then null else [$r.payload.metrics[] | select(.metric_id == $tm.metric)] | first end) as $g
+    | if $tm == null then "WARN ground truth \($t) is not a metric of this experiment (add it as a secondary metric)"
+      elif $tm.metric == $pm.metric then "WARN ground truth \($t) is the primary metric itself; pick a metric recorded elsewhere"
+      elif $pm.aggregation != "occurrence" or $tm.aggregation != "occurrence" then "WARN delivery check needs occurrence metrics (\($pm.metric_name) is \($pm.aggregation), \($t) is \($tm.aggregation))"
+      elif $p == null or $g == null then "WARN no results for \($pm.metric_name) or \($t) yet"
+      else
+        ($g.variants | to_entries | map({key, a: ($p.variants[.key].sum // 0), t: .value.sum})) as $rows
+        | ($rows | map("\(.key) \(if .t > 0 then (.a / .t | pct) else "-" end) (\(.a | round)/\(.t | round))") | join(", ")) as $shares
+        | ($rows | map(select(.key == "control")) | first) as $c
+        | if $c == null or ([$rows[].t] | min) < 30 then "WARN too few \($t) conversions to judge delivery (\($shares))"
+          else
+            ($rows | map(select(.key != "control")
+              | ([.a, .t] | min) as $a | ([$c.a, $c.t] | min) as $ca
+              | (($a + $ca) / (.t + $c.t)) as $pool
+              | (if $pool <= 0 or $pool >= 1 then 0
+                 else ($a / .t - $ca / $c.t) / ($pool * (1 - $pool) * (1 / .t + 1 / $c.t) | sqrt) end) as $z
+              | {key, z: $z})) as $tests
+            | ($tests | map(select((if .z < 0 then -.z else .z end) > 3.29))) as $bad
+            | if ($bad | length) > 0 then
+                "FAIL share of \($t) conversions with a \($pm.metric_name) event: \($shares); variants deliver different shares of their events (z=\($bad | map(.z * 10 | round / 10 | tostring) | join(","))), so the \($pm.metric_name) lift is biased"
+              else "PASS share of \($t) conversions with a \($pm.metric_name) event: \($shares)" end
+          end
+      end'
+}
+
 # srm <split json> <exposures json> [server p-value]: "PASS|FAIL|WARN <detail>".
 # srm_p_value is often null (Flagsmith#9128), so without it this runs a
 # chi-square test against the configured split at p < 0.001.

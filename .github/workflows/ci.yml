@@ -51,6 +51,9 @@ jobs:
       - name: Skill doctor app scan
         run: sh skills/flagsmith-experiment/tests/doctor-app.sh
 
+      - name: Skill delivery check
+        run: sh skills/flagsmith-experiment/tests/delivery.sh
+
   lint:
     runs-on: ubuntu-latest
     steps:

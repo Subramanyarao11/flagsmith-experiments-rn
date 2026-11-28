@@ -17,20 +17,43 @@ export interface BackgroundDeliveryOptions {
 
 // The durable instance each task delivers, set by registerBackgroundDelivery.
 const instances = new Map<string, DurableEvents>();
+// Builds an instance when none is registered, set by defineBackgroundDelivery.
+const factories = new Map<string, () => DurableEvents>();
 
 /**
  * The task body: delivers the queue of the instance registered under
- * `taskName`. Failed when a delivery attempt failed and the events stay
- * queued for a retry.
+ * `taskName`, or else of one built by its `defineBackgroundDelivery`
+ * factory, which is disposed afterwards. Failed when a delivery attempt
+ * failed and the events stay queued for a retry.
  */
 async function runDelivery(
   taskName: string
 ): Promise<BackgroundTask.BackgroundTaskResult> {
-  const durable = instances.get(taskName);
-  if (!durable) {
-    // Nothing registered in this JavaScript context yet, so nothing to send.
+  const registered = instances.get(taskName);
+  if (registered) {
+    return deliver(registered);
+  }
+  const create = factories.get(taskName);
+  if (!create) {
+    // Nothing registered or defined in this JavaScript context: nothing to send.
     return BackgroundTask.BackgroundTaskResult.Success;
   }
+  let created: DurableEvents;
+  try {
+    created = create();
+  } catch {
+    return BackgroundTask.BackgroundTaskResult.Failed;
+  }
+  try {
+    return await deliver(created);
+  } finally {
+    created.dispose();
+  }
+}
+
+async function deliver(
+  durable: DurableEvents
+): Promise<BackgroundTask.BackgroundTaskResult> {
   let failed = false;
   const unsubscribe = durable.subscribe((event) => {
     if (event.type === 'retry_scheduled') {
@@ -58,6 +81,24 @@ function define(taskName: string): void {
 // TaskManager needs tasks defined while the bundle loads: on a background
 // launch no component mounts, and a task defined later is never run.
 define(DEFAULT_TASK_NAME);
+
+/**
+ * Lets the task deliver on a launch straight into the background, when the
+ * app's own code has not run and no instance is registered: the task then
+ * calls `create` for a fresh instance over the same storage, delivers what
+ * earlier sessions queued, and disposes it. Call it in the global scope of a
+ * module imported at startup, with the same `storage` and `storageKey` as
+ * the app's instance. An instance passed to `registerBackgroundDelivery`
+ * takes precedence.
+ */
+export function defineBackgroundDelivery(
+  create: () => DurableEvents,
+  options: Pick<BackgroundDeliveryOptions, 'taskName'> = {}
+): void {
+  const taskName = options.taskName ?? DEFAULT_TASK_NAME;
+  define(taskName);
+  factories.set(taskName, create);
+}
 
 /**
  * Delivers `durable`'s queue from a background task, on iOS and Android, when

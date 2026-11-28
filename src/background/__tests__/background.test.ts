@@ -40,6 +40,7 @@ jest.mock('expo-background-task', () => ({
 const BackgroundTask = jest.requireMock('expo-background-task');
 const {
   DEFAULT_TASK_NAME,
+  defineBackgroundDelivery,
   registerBackgroundDelivery,
   unregisterBackgroundDelivery,
 } = require('..') as typeof import('..');
@@ -169,5 +170,111 @@ describe('background delivery', () => {
     await unregisterBackgroundDelivery();
     expect(BackgroundTask.registerTaskAsync).not.toHaveBeenCalled();
     expect(BackgroundTask.unregisterTaskAsync).not.toHaveBeenCalled();
+  });
+});
+
+// A launch straight into the background: the app's session code never ran,
+// so the task has only what an earlier process left in storage.
+describe('cold background launch', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  /** Instance A queues one event offline in `storage`, then its process "ends". */
+  async function queuedByEarlierProcess(storage: MemoryStorage) {
+    const network = createFakeNetwork(offline);
+    const a = createDurableEvents({ storage, fetch: network.fetch });
+    await a.fetch(EVENTS_URL, eventsInit([sdkEvent('purchase')], 'env_cold'));
+    await a.flush();
+    a.dispose();
+    expect(storage.data.size).toBe(1);
+  }
+
+  it('a fresh instance with no SDK delivers what an earlier one queued', async () => {
+    const storage = new MemoryStorage();
+    await queuedByEarlierProcess(storage);
+
+    const network = createFakeNetwork();
+    const b = createDurableEvents({ storage, fetch: network.fetch });
+    await b.flush();
+    b.dispose();
+
+    expect(network.eventRequests).toHaveLength(1);
+    const [request] = network.eventRequests;
+    expect(request!.url).toBe(EVENTS_URL);
+    expect(request!.method).toBe('POST');
+    expect(request!.headers).toEqual(
+      expect.objectContaining({ 'X-Environment-Key': 'env_cold' })
+    );
+    expect(request!.body).toEqual({
+      events: [expect.objectContaining({ event: 'purchase' })],
+    });
+    expect(await b.getQueuedEventCount()).toBe(0);
+  });
+
+  it('the task builds an instance with the defined factory, delivers, and disposes it', async () => {
+    const storage = new MemoryStorage();
+    await queuedByEarlierProcess(storage);
+    const network = createFakeNetwork();
+    const created: Array<ReturnType<typeof createDurableEvents>> = [];
+    defineBackgroundDelivery(
+      () => {
+        const durable = createDurableEvents({ storage, fetch: network.fetch });
+        jest.spyOn(durable, 'dispose');
+        created.push(durable);
+        return durable;
+      },
+      { taskName: 'cold' }
+    );
+
+    await expect(runTask('cold')).resolves.toBe(SUCCESS);
+    expect(network.deliveredEvents()).toEqual([
+      expect.objectContaining({ event: 'purchase' }),
+    ]);
+    expect(created).toHaveLength(1);
+    expect(created[0]!.dispose).toHaveBeenCalled();
+  });
+
+  it('returns Failed when the built instance cannot deliver', async () => {
+    const storage = new MemoryStorage();
+    await queuedByEarlierProcess(storage);
+    defineBackgroundDelivery(
+      () =>
+        createDurableEvents({
+          storage,
+          fetch: createFakeNetwork(offline).fetch,
+        }),
+      { taskName: 'cold-offline' }
+    );
+    await expect(runTask('cold-offline')).resolves.toBe(FAILED);
+  });
+
+  it('returns Failed when the factory throws', async () => {
+    defineBackgroundDelivery(
+      () => {
+        throw new Error('no storage');
+      },
+      { taskName: 'cold-throws' }
+    );
+    await expect(runTask('cold-throws')).resolves.toBe(FAILED);
+  });
+
+  it('prefers a registered instance over the factory', async () => {
+    const create = jest.fn(() =>
+      createDurableEvents({ storage: new MemoryStorage() })
+    );
+    defineBackgroundDelivery(create, { taskName: 'both' });
+    const { durable, network } = await queuedOffline();
+    await registerBackgroundDelivery(durable, { taskName: 'both' });
+
+    network.setResponder(() => 202);
+    await expect(runTask('both')).resolves.toBe(SUCCESS);
+    expect(network.deliveredEvents()).toHaveLength(1);
+    expect(create).not.toHaveBeenCalled();
+    await unregisterBackgroundDelivery('both');
+    durable.dispose();
   });
 });

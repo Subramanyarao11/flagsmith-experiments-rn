@@ -1,23 +1,29 @@
 #!/bin/sh
 # Read-only summary of an experiment's results and a recommendation.
-# Usage: results.sh <feature> [--refresh] [--threshold 0.95]
+# Usage: results.sh <feature> [--refresh] [--threshold 0.95] [--truth <metric>]
 #   --refresh      ask Flagsmith to recompute results first (about once per 5 minutes)
 #   --threshold P  chance to beat control needed to call a winner (default 0.95)
+#   --truth M      a secondary metric that records the primary action where
+#                  events cannot get lost (server side); checks that every
+#                  variant delivers the same share of its primary events
 # Prints one line per variant of the primary metric (the experiment's first),
 # one GUARDRAIL line per other metric and variant, then a RECOMMEND line:
 # a variant key, control, or wait. A winner needs the threshold (default 95%),
 # whatever the dashboard banner says (Flagsmith#9133). The sample ratio is
 # checked here too, because srm_p_value is often null (Flagsmith#9128).
+# With --truth, a DELIVERY line compares each variant's delivered share of
+# events; a variant that loses more events makes a lift that is not real.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
-[ $# -ge 1 ] || die "usage: results.sh <feature> [--refresh] [--threshold 0.95]"
+[ $# -ge 1 ] || die "usage: results.sh <feature> [--refresh] [--threshold 0.95] [--truth <metric>]"
 feature=$1; shift
-refresh=no threshold=0.95
+refresh=no threshold=0.95 truth=
 while [ $# -gt 0 ]; do
   case "$1" in
     --refresh) refresh=yes ;;
     --threshold) threshold=$2; shift ;;
+    --truth) [ $# -ge 2 ] || die "--truth needs a metric name"; truth=$2; shift ;;
     *) die "unknown option $1" ;;
   esac
   shift
@@ -54,8 +60,10 @@ if [ "$(printf '%s' "$x" | jq -r .status)" = completed ]; then
   srmv="WARN not checked once completed (shipping changes the split)"
 elif [ -n "$expo" ]; then srmv=$(srm "$(split_of "$x")" "$expo" "$(printf '%s' "$r" | jq -r '.payload.srm_p_value // empty')")
 fi
+deliv=""
+[ -z "$truth" ] || deliv=$(delivery "$r" "$x" "$truth")
 
-jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" --arg srm "$srmv" '
+jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xid" --arg srm "$srmv" --arg deliv "$deliv" '
   def pct: . * 1000 | round / 10 | tostring + "%";
   def spct: (if . >= 0 then "+" else "" end) + (. | pct);
   $r.payload as $p | $x.metrics[0] as $meta
@@ -69,7 +77,9 @@ jq -rn --argjson r "$r" --argjson x "$x" --argjson t "$threshold" --arg xid "$xi
     ($x.metrics[1:][] as $g | ([$p.metrics[] | select(.metric_id == $g.metric)] | first) as $gm | select($gm != null)
       | $gm.inference | to_entries[]
       | "GUARDRAIL \($g.metric_name) (expected to \($g.expected_direction)) \(.key): lift=\(.value.lift | spct) CI[\(.value.ci_low | spct), \(.value.ci_high | spct)]"),
+    (if $deliv != "" then "DELIVERY \($deliv)" else empty end),
     (if ($srm | startswith("FAIL")) then "RECOMMEND wait: sample ratio mismatch (\($srm | ltrimstr("FAIL "))); fix assignment before trusting results (run doctor.sh)"
+     elif ($deliv | startswith("FAIL")) then "RECOMMEND wait: variants lose different shares of their events, so the lift reflects delivery, not behaviour; fix event delivery (run doctor.sh --app), then restart the experiment"
      elif (($m.inference // {}) | length) == 0 then "RECOMMEND wait: no per-variant results yet; send traffic, then rerun with --refresh"
      else ($m.inference | to_entries | max_by(.value.chance_to_win)) as $best
      | ([$m.variants[].n] | min) as $minn

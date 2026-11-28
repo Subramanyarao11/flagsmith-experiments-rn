@@ -40,6 +40,19 @@ In other words, with the stock SDK on mobile, an experiment can pick a winner, o
 
 *Flagsmith's experiment page for that run (self-hosted 2.290.0, simulated shoppers). The "winner" is only the events the stock SDK lost.*
 
+**Catching it in your own experiments.** The Agent Skill checks for this. Give `results.sh` a ground-truth metric that records the same action server side, and it compares how many of those conversions arrived as SDK events in each variant. On the same run:
+
+```text
+$ sh skills/flagsmith-experiment/scripts/results.sh event_delivery
+RECOMMEND durable: 100% chance to beat control, lift +55.1%
+
+$ sh skills/flagsmith-experiment/scripts/results.sh event_delivery --truth purchase_confirmed
+DELIVERY FAIL share of purchase_confirmed conversions with a purchase event: control 58.7% (158/269), durable 92.2% (282/306); variants deliver different shares of their events (z=9.4), so the purchase lift is biased
+RECOMMEND wait: variants lose different shares of their events, so the lift reflects delivery, not behaviour; fix event delivery (run doctor.sh --app), then restart the experiment
+```
+
+The check applies to any Flagsmith experiment, mobile or not, whenever a variant changes how reliably events are sent: a slower screen, an extra redirect, a different SDK setup.
+
 ### Live experiment
 
 The example shop runs this comparison as a real Flagsmith experiment with real people: the multivariate flag `event_delivery` puts each shopper on `stock` or `durable`, `purchase` is the primary metric, and `purchase_confirmed` is ground truth sent outside both delivery paths.
@@ -72,7 +85,7 @@ Without Flagsmith there is nothing to measure: no assignment, no exposures, no r
 | --- | --- |
 | Use of Flagsmith | Self-hosted Experimentation, a multivariate flag driving the app, CLI-based skill, SDK integration (above) |
 | Impact | The stock SDK lost 44% of purchases in a 1,000-shopper run and skewed the sample ratio; with the package, none were lost. Flagsmith's own analysis shows a +55% "lift" that is purely lost events |
-| Creativity | An experiment whose subject is the reliability of experiments; mobile-specific checks no other tool makes |
+| Creativity | An experiment whose subject is the reliability of experiments; mobile-specific checks no other tool makes, and a delivery check that catches a winner made of lost events |
 | Track 01: real test | Live experiment with ground truth, guardrail metric and sample-ratio check; simulator for a controlled measurement |
 | Track 03: open source | Self-hosted, Render Blueprint, seed script, reusable npm package with an Expo example |
 | Track 04: whole job, safely | Seven steps from request to shipped winner; dry-run plans, no `--yes`, production needs the exact environment name |

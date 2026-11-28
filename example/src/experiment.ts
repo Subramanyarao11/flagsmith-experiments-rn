@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import NetInfo from '@react-native-community/netinfo';
+import { Platform } from 'react-native';
 import { createFlagsmithInstance } from '@flagsmith/react-native';
 import {
   createDurableEvents,
@@ -47,7 +48,10 @@ export async function resetUserId(): Promise<void> {
  * (no exposure recorded), then the real instance starts with that variant's
  * configuration and records the exposure via getExperimentFlag:
  *
- * - stock: the SDK exactly as shipped (default 10 s flush, global fetch)
+ * - stock: the SDK as shipped (default 10 s flush, global fetch). On web only,
+ *   the global fetch is bound to the window: the SDK calls it as a method of
+ *   its event processor, which browsers reject with "Illegal invocation", so
+ *   stock events would never leave a browser at all (see browserFetch).
  * - durable: this package's recommended setup (1 s flush, durable fetch, attach)
  */
 export async function startSession(config: AppConfig): Promise<Session> {
@@ -78,7 +82,7 @@ export async function startSession(config: AppConfig): Promise<Session> {
       eventsApiUrl: config.eventsApiUrl,
       ...(durable ? { flushInterval: 1000 } : {}),
     },
-    ...(durable ? { fetch: durable.fetch } : {}),
+    ...(durable ? { fetch: durable.fetch } : browserFetch()),
   });
 
   const flag = flagsmith.getExperimentFlag(FLAG_NAME);
@@ -102,6 +106,17 @@ export async function startSession(config: AppConfig): Promise<Session> {
       flagsmith.close(0).catch(() => undefined);
     },
   };
+}
+
+/**
+ * @flagsmith/react-native 12.6.0 stores the global fetch on its event
+ * processor and calls it as `this.fetch(...)`. Browsers throw "Illegal
+ * invocation" for a fetch called with any `this` but the window, the SDK
+ * treats that as a failed flush and keeps the events, so on web the stock
+ * variant would deliver nothing. React Native's fetch is unaffected.
+ */
+function browserFetch(): { fetch?: typeof fetch } {
+  return Platform.OS === 'web' ? { fetch: fetch.bind(globalThis) } : {};
 }
 
 /**

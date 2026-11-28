@@ -3257,7 +3257,9 @@ __metadata:
     "@react-native-async-storage/async-storage": "npm:2.2.0"
     "@react-native-community/netinfo": "npm:12.0.1"
     expo: "npm:~58.0.26"
+    expo-background-task: "npm:~58.0.13"
     expo-status-bar: "npm:~58.0.5"
+    expo-task-manager: "npm:~58.0.14"
     react: "npm:19.3.1"
     react-dom: "npm:19.3.1"
     react-native: "npm:0.88.1"
@@ -3287,6 +3289,8 @@ __metadata:
     eslint-config-prettier: "npm:^10.1.8"
     eslint-plugin-ft-flow: "npm:^3.0.11"
     eslint-plugin-prettier: "npm:^5.5.7"
+    expo-background-task: "npm:~58.0.13"
+    expo-task-manager: "npm:~58.0.14"
     jest: "npm:29.7.0"
     prettier: "npm:^3.9.10"
     react: "npm:19.3.1"
@@ -3297,10 +3301,16 @@ __metadata:
     typescript: "npm:^6.0.3"
   peerDependencies:
     "@flagsmith/react-native": ">=12.5.0"
+    expo-background-task: "*"
+    expo-task-manager: "*"
     react: "*"
     react-native: "*"
   peerDependenciesMeta:
     "@flagsmith/react-native":
+      optional: true
+    expo-background-task:
+      optional: true
+    expo-task-manager:
       optional: true
     react:
       optional: true
@@ -5614,6 +5624,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"expo-background-task@npm:~58.0.13":
+  version: 58.0.13
+  resolution: "expo-background-task@npm:58.0.13"
+  dependencies:
+    expo-task-manager: "npm:~58.0.14"
+  peerDependencies:
+    expo: "*"
+  checksum: 10c0/d9d520b95110bf151c1d78b4d7c0d1343489f1786a0a5a936f3e94cd0c8e9bb4c681126d400d84d7e4d0181b9127d4368e0c909508ebed75f5f91d57e81b1a3b
+  languageName: node
+  linkType: hard
+
 "expo-constants@npm:~58.0.16":
   version: 58.0.16
   resolution: "expo-constants@npm:58.0.16"
@@ -5748,6 +5769,18 @@ __metadata:
     react: "*"
     react-native: "*"
   checksum: 10c0/6ea62534ac156af30a43c0f3ae350787709894f68491758642930dee7e109d8d2ecdb094901405723b11eb85c091ae08a35f0386954f0834e60bc610ca7e910c
+  languageName: node
+  linkType: hard
+
+"expo-task-manager@npm:~58.0.14":
+  version: 58.0.14
+  resolution: "expo-task-manager@npm:58.0.14"
+  dependencies:
+    unimodules-app-loader: "npm:~58.0.2"
+  peerDependencies:
+    expo: "*"
+    react-native: "*"
+  checksum: 10c0/ab6cbae43c9d4684669df7001b1ba778c73166d00cff2cf41679967e219358ec8b4b3f95b4359d760b730df6e86c2d71e816ab6a57321f88adc7668d769ed7ce
   languageName: node
   linkType: hard
 
@@ -10539,6 +10572,13 @@ __metadata:
   version: 0.4.1
   resolution: "unicorn-magic@npm:0.4.1"
   checksum: 10c0/cfca4505b083518e95280aac12bf623767467b2762e0b14886c5bed513d10c50816dd0c1ae43bd6aae4bc41835ffb657690c50a97b99d847d20c85599f8921be
+  languageName: node
+  linkType: hard
+
+"unimodules-app-loader@npm:~58.0.2":
+  version: 58.0.2
+  resolution: "unimodules-app-loader@npm:58.0.2"
+  checksum: 10c0/3cb5da429be1a5d182000831f2a2aacea3244c9913cf829e153cbf03b54d0f857d206bd12e837470881f1bdf62889d0f21f9d78e754d82929ad831a5b70d9e91
   languageName: node
   linkType: hard
 

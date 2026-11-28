@@ -275,6 +275,8 @@ defineBackgroundDelivery(() => createDurableEvents({ storage: AsyncStorage }));
 
 **The OS decides when the task runs.** `minimumIntervalMinutes` is a minimum (15 at least; Expo's default is 12 hours), and iOS may wait hours, often until the device is charging. It does not run after the user force-quits the app on iOS, nor without network or with a low battery. Treat it as a bonus on top of delivery at the next launch, not a guarantee.
 
+What has been tested ([#35](https://github.com/Subramanyarao11/flagsmith-experiments-rn/pull/35)): on an Android 16 emulator, a purchase queued offline in the backgrounded example app reached Flagsmith when the job was forced with `adb shell cmd jobscheduler run -f -n androidx.work.systemjobscheduler <package> 0` (1 of 1, about 0.1 s after the force). The cold-launch path was tested with two separate Node processes sharing storage, not with the OS launching the app. Network reconnect alone did not deliver while the app was in the background, because its JavaScript was paused; that is what the task is for.
+
 ### React
 
 The optional `@subramanyarao11/flagsmith-experiments-rn/react` entry exports `useDurableEvents(durable)`, which returns the queued event count, recent queue events and whether durable delivery is on, and `<ExperimentDebugPanel />`, which shows the shopper's variant, whether they are in the experiment, the delivery mode and the queue, with a **Deliver now** button. The panel reads the assignment from `flagsmith.getState()` and never calls `getExperimentFlag()`, so showing it records no exposures.

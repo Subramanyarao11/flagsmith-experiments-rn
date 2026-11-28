@@ -1,0 +1,29 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["recommendation", "winner", "headline", "summary", "checks", "next_steps"],
+  "properties": {
+    "recommendation": { "type": "string", "enum": ["ship", "wait", "investigate"] },
+    "winner": {
+      "type": ["string", "null"],
+      "description": "Variant key or control from the RECOMMEND line when recommendation is ship, otherwise null"
+    },
+    "headline": { "type": "string", "maxLength": 160 },
+    "summary": { "type": "string", "maxLength": 1500 },
+    "checks": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "status", "detail"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 60 },
+          "status": { "type": "string", "enum": ["pass", "warn", "fail"] },
+          "detail": { "type": "string", "maxLength": 300 }
+        }
+      }
+    },
+    "next_steps": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } }
+  }
+}

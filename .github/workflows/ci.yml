@@ -45,7 +45,7 @@ jobs:
       - name: Shellcheck
         run: |
           (cd skills/flagsmith-experiment/scripts && shellcheck -x -S warning -e SC2034 ./*.sh)
-          shellcheck -x -S warning -e SC2034 skills/flagsmith-experiment/tests/*.sh selfhost/scripts/*.sh
+          shellcheck -x -S warning -e SC2034 skills/flagsmith-experiment/tests/*.sh selfhost/scripts/*.sh .github/experiment-agent/*.sh
 
       # Runs under dash, Ubuntu's /bin/sh, to keep the scripts POSIX.
       - name: Skill doctor app scan
@@ -53,6 +53,9 @@ jobs:
 
       - name: Skill delivery check
         run: sh skills/flagsmith-experiment/tests/delivery.sh
+
+      - name: Experiment agent gate
+        run: sh .github/experiment-agent/test-gate.sh
 
   lint:
     runs-on: ubuntu-latest

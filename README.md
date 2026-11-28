@@ -66,6 +66,7 @@ The example shop runs this comparison as a real Flagsmith experiment with real p
 | [`src/`](src) | `@subramanyarao11/flagsmith-experiments-rn`: persists every event batch before acknowledging it to the SDK, then delivers with retries; plus a React hook and debug panel | 03 |
 | [`example/`](example) | Expo shop app running the live experiment, also deployable as a web app | 01, 03 |
 | [`skills/flagsmith-experiment/`](skills/flagsmith-experiment) | Agent Skill: preflight, plan, apply, instrument, doctor, results, ship, with a human approving every change | 04, 02 |
+| [`.github/workflows/experiment-agent.yml`](.github/workflows/experiment-agent.yml) | Experiment agent: a daily GitHub Action that reviews the live experiment with the skill and Codex, and ships a winner only after a human approves | 02 |
 | [`selfhost/`](selfhost) | Docker Compose, a Render Blueprint and an idempotent seed script for self-hosted Flagsmith with Experimentation | 03 |
 | [`scripts/simulate/`](scripts/simulate) | The session simulator behind the numbers above | 01 |
 
@@ -88,6 +89,7 @@ Without Flagsmith there is nothing to measure: no assignment, no exposures, no r
 | Creativity | An experiment whose subject is the reliability of experiments; mobile-specific checks no other tool makes, and a delivery check that catches a winner made of lost events |
 | Track 01: real test | Live experiment with ground truth, guardrail metric and sample-ratio check; simulator for a controlled measurement |
 | Track 03: open source | Self-hosted, Render Blueprint, seed script, reusable npm package with an Expo example |
+| Track 02: AI agent | The [experiment agent](#experiment-agent) reviews the live experiment every day: the skill's scripts read Flagsmith, Codex judges with no network and no keys, a fixed gate lets it only hold a ship back, and shipping waits for a required reviewer in GitHub. On the 1,000-shopper run it answered "investigate" and cited the 58.7% vs 92.2% delivery gap, using 1,425 output tokens |
 | Track 04: whole job, safely | Seven steps from request to shipped winner; dry-run plans, no `--yes`, production needs the exact environment name |
 | Track 04: token efficiency | Diagnosing a broken experiment: 1,588 output tokens with the skill against 5,054 without, and the skill found more. The recorded demo run (request to results, five turns) used 5,655 output tokens. In Codex, the same diagnosis took 45% less input and half the shell commands (23 vs 47) ([method and full tables](skills/flagsmith-experiment/README.md#token-use)) |
 | Upstream contributions | Fixes sent to Flagsmith for two bugs met while building, with measurements: web SDK events lost when a tab closes ([flagsmith-js-client#446](https://github.com/Flagsmith/flagsmith-js-client/pull/446): 0 of 16 events delivered before, 16 of 16 after, in Chrome), and ~3 s self-hosted SDK requests from Postgres JIT ([flagsmith#9142](https://github.com/Flagsmith/flagsmith/pull/9142): 1,899 ms to 0.57 ms for the lookup) |
@@ -186,6 +188,27 @@ npx skills add Subramanyarao11/flagsmith-experiments-rn --skill flagsmith-experi
 ```
 
 Then ask your agent, for example: "A/B test the checkout button copy, success is the purchase event." Details: [`skills/flagsmith-experiment/README.md`](skills/flagsmith-experiment/README.md).
+
+### Experiment agent
+
+[`experiment-agent.yml`](.github/workflows/experiment-agent.yml) runs the skill on a schedule and reports to a GitHub issue:
+
+1. **Read:** the skill's read-only scripts (`results.sh --truth`, `doctor.sh`, `preflight.sh`) query Flagsmith. Only this step holds the Flagsmith key, and the environment key is masked in its output.
+2. **Judge:** Codex ([`openai/codex-action`](https://github.com/openai/codex-action), read-only permission profile, no network) reads that output and the skill's instructions. It returns a report in a fixed schema: `ship`, `wait` or `investigate`, with the numbers and next steps. [Prompt](.github/experiment-agent/prompt.md).
+3. **Gate:** [`gate.sh`](.github/experiment-agent/gate.sh) accepts `ship` only when the scripts recommend the same key and no check failed. The agent can hold a ship back; it cannot cause one.
+4. **Approve:** the `ship` job runs in the `flagsmith-production` environment, so GitHub waits for a required reviewer. It checks the recommendation again, then runs `ship.sh` and comments the result.
+
+On the 1,000-shopper run from [Measured](#measured), where Flagsmith's dashboard says "consider rolling out durable", the agent answered:
+
+> **Unequal event delivery inflated the purchase lift.** Decision: nothing to ship. The agent recommends investigate. … Of server-confirmed purchases, control recorded 58.7% (158/269) and the variant recorded 92.2% (282/306).
+
+To use it on your own instance:
+
+- Repository variables: `FLAGSMITH_API_URL`, `FLAGSMITH_PROJECT`, `FLAGSMITH_ENVIRONMENT` (the client-side key), and `FLAGSMITH_CONFIRM_PRODUCTION` with the environment's exact name if it looks like production.
+- Repository secrets: `OPENAI_API_KEY`, and `FLAGSMITH_API_KEY` (an organisation Master API key). On plans with role-based access, give the key a role limited to this project; self-hosted without a licence only has admin keys, which is why only the scripts' steps receive it and the agent never does.
+- **Settings → Environments → New environment `flagsmith-production`**, with yourself under **Required reviewers**.
+
+Then run it from **Actions → Experiment agent → Run workflow**, or wait for the daily run at 03:30 UTC. Without `FLAGSMITH_API_URL` the workflow does nothing.
 
 ## Package API
 

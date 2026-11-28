@@ -219,16 +219,22 @@ npx expo install expo-task-manager expo-background-task
 ```
 
 ```ts
-import { registerBackgroundDelivery } from '@subramanyarao11/flagsmith-experiments-rn/background';
+import {
+  defineBackgroundDelivery,
+  registerBackgroundDelivery,
+} from '@subramanyarao11/flagsmith-experiments-rn/background';
 
 durable.attach(flagsmith);
 registerBackgroundDelivery(durable); // optional: { taskName, minimumIntervalMinutes }
+
+// At module scope, for launches straight into the background:
+defineBackgroundDelivery(() => createDurableEvents({ storage: AsyncStorage }));
 ```
 
 - Importing the entry defines its task, so import it from a module that loads at startup, not only inside a component. A custom `taskName` is defined when `registerBackgroundDelivery` is called.
 - The task calls `durable.flush()` and returns `Failed` if delivery failed and the events stay queued, `Success` otherwise. Calling it again is safe: the task is registered once and delivers the latest instance. `unregisterBackgroundDelivery()` stops it.
 - Pass the same `durable` instance the app attaches. A second instance on the same `storageKey` keeps its own copy of the queue and can overwrite the first's writes.
-- On a launch straight into the background no component mounts, so the task delivers only if the instance was created and registered at module load. Otherwise it does nothing that run and the events wait for the next launch.
+- With `defineBackgroundDelivery` at module scope, the task also works on a cold background launch, when no component mounts and the app's session code never runs: it builds a fresh instance with that factory (use the app's storage and `storageKey`), delivers what earlier sessions queued, and disposes it. It is used only when no instance is registered in that JavaScript context.
 - Where background tasks are unavailable (web, the iOS simulator), registering resolves without doing anything. The main entry does not import these modules, so web and Node apps don't need them.
 
 **The OS decides when the task runs.** `minimumIntervalMinutes` is a minimum (15 at least; Expo's default is 12 hours), and iOS may wait hours, often until the device is charging. It does not run after the user force-quits the app on iOS, nor without network or with a low battery. Treat it as a bonus on top of delivery at the next launch, not a guarantee.

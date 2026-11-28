@@ -15,6 +15,11 @@
       "types": "./lib/typescript/src/react/index.d.ts",
       "default": "./lib/module/react/index.js"
     },
+    "./background": {
+      "subramanyarao11-flagsmith-experiments-rn-source": "./src/background/index.ts",
+      "types": "./lib/typescript/src/background/index.d.ts",
+      "default": "./lib/module/background/index.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -75,6 +80,8 @@
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-ft-flow": "^3.0.11",
     "eslint-plugin-prettier": "^5.5.7",
+    "expo-background-task": "~58.0.13",
+    "expo-task-manager": "~58.0.14",
     "jest": "29.7.0",
     "prettier": "^3.9.10",
     "react": "19.3.1",
@@ -86,11 +93,19 @@
   },
   "peerDependencies": {
     "@flagsmith/react-native": ">=12.5.0",
+    "expo-background-task": "*",
+    "expo-task-manager": "*",
     "react": "*",
     "react-native": "*"
   },
   "peerDependenciesMeta": {
     "@flagsmith/react-native": {
+      "optional": true
+    },
+    "expo-background-task": {
+      "optional": true
+    },
+    "expo-task-manager": {
       "optional": true
     },
     "react": {

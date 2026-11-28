@@ -5,7 +5,10 @@ import {
   createDurableEvents,
   type DurableEvents,
 } from '@subramanyarao11/flagsmith-experiments-rn';
-import { registerBackgroundDelivery } from '@subramanyarao11/flagsmith-experiments-rn/background';
+import {
+  defineBackgroundDelivery,
+  registerBackgroundDelivery,
+} from '@subramanyarao11/flagsmith-experiments-rn/background';
 import { FLAG_NAME, GROUND_TRUTH_EVENT, type AppConfig } from './config';
 
 export type Variant = 'stock' | 'durable';
@@ -23,6 +26,11 @@ export interface Session {
 }
 
 const USER_ID_KEY = 'example/user-id';
+
+// On a launch straight into the background no session starts, so the task
+// builds its own instance over the same storage. Stock shoppers never queue
+// anything, so for them it finds nothing to send.
+defineBackgroundDelivery(() => createDurableEvents({ storage: AsyncStorage }));
 
 export async function getUserId(): Promise<string> {
   const saved = await AsyncStorage.getItem(USER_ID_KEY);

@@ -116,9 +116,22 @@ jobs:
     timeout-minutes: 15
     environment: flagsmith-production
     permissions:
+      actions: read
       contents: read
       issues: write
     steps:
+      # GitHub creates a missing environment without protection, and then this
+      # job would start unapproved. Refuse to ship unless a reviewer is required.
+      - name: Require a human reviewer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GH_REPO/environments/flagsmith-production" --jq '[.protection_rules[]? | select(.type == "required_reviewers")] | length')
+          if [ "$n" -lt 1 ]; then
+            echo "::error::The flagsmith-production environment has no required reviewers. Add one in Settings > Environments. Nothing shipped."
+            exit 1
+          fi
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -114,7 +114,9 @@ function Shop({ config }: { config: AppConfig }) {
       <ScrollView contentContainerStyle={styles.content}>
         {screen === 'thanks' ? (
           <View style={styles.card}>
-            <Text style={styles.title}>Thanks for your order</Text>
+            <Text testID="order-confirmed" style={styles.title}>
+              Thanks for your order
+            </Text>
             <Text style={styles.muted}>
               Your {PRODUCT.name} is on its way. You can close the app now.
             </Text>
@@ -129,6 +131,7 @@ function Shop({ config }: { config: AppConfig }) {
             <Text style={styles.muted}>{PRODUCT.detail}</Text>
             <Text style={styles.price}>${PRODUCT.price}</Text>
             <Button
+              testID="buy-now"
               label={screen === 'placing' ? 'Placing order…' : 'Buy now'}
               disabled={screen === 'placing'}
               onPress={buy}
@@ -142,6 +145,7 @@ function Shop({ config }: { config: AppConfig }) {
           identity={session.userId}
         />
         <Button
+          testID="new-shopper"
           variant="secondary"
           label="Start as a new shopper"
           onPress={newShopper}

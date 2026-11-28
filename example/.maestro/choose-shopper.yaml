@@ -1,0 +1,34 @@
+appId: subramanyarao11.flagsmithexperimentsrn.example
+---
+- scrollUntilVisible:
+    element:
+      id: new-shopper
+    direction: DOWN
+- tapOn:
+    id: new-shopper
+- extendedWaitUntil:
+    visible: Show experiment details
+    timeout: 20000
+- tapOn: Show experiment details
+- scrollUntilVisible:
+    element:
+      text: Delivery mode
+    direction: DOWN
+- runFlow:
+    when:
+      visible: >-
+        ${VARIANT === 'durable' ? 'Durable queue' : 'Stock SDK \\(in memory only\\)'}
+    commands:
+      - runFlow:
+          when:
+            visible: 'Yes'
+          commands:
+            - evalScript: ${output.assigned = true}
+- runFlow:
+    when:
+      true: ${!output.assigned}
+    commands:
+      - scrollUntilVisible:
+          element: Hide experiment details
+          direction: UP
+      - tapOn: Hide experiment details

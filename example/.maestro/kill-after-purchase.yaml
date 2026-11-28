@@ -1,0 +1,69 @@
+appId: subramanyarao11.flagsmithexperimentsrn.example
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: buy-now
+    timeout: 20000
+- repeat:
+    times: 12
+    while:
+      true: ${!output.assigned}
+    commands:
+      - runFlow: choose-shopper.yaml
+- assertTrue:
+    condition: ${output.assigned}
+    label: Confirm the expected enrolled delivery variant
+- scrollUntilVisible:
+    element:
+      text: 'shopper_[a-z0-9]+'
+    direction: UP
+- copyTextFrom:
+    text: 'shopper_[a-z0-9]+'
+- evalScript: ${output.shopper = maestro.copiedText}
+- startRecording: kill-after-purchase-${MODE}-${VARIANT}
+- runScript:
+    file: control.js
+    env:
+      ACTION: begin
+# Selecting and inspecting a shopper can consume the stock SDK's first flush
+# interval. Cold start the selected shopper before the timed purchase.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: buy-now
+    timeout: 20000
+- tapOn:
+    id: buy-now
+- assertVisible:
+    id: order-confirmed
+- runScript:
+    file: control.js
+    env:
+      ACTION: wait-before-kill
+# stopApp force-stops the Android process. Preserve app data on relaunch.
+- stopApp
+- runScript:
+    file: control.js
+    env:
+      ACTION: before-relaunch
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: buy-now
+    timeout: 20000
+- tapOn: Show experiment details
+- scrollUntilVisible:
+    element:
+      text: ${output.shopper}
+    direction: DOWN
+- assertVisible: ${output.shopper}
+- runScript:
+    file: control.js
+    env:
+      ACTION: after-relaunch
+- stopRecording

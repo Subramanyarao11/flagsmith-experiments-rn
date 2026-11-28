@@ -5,6 +5,7 @@ import {
   createDurableEvents,
   type DurableEvents,
 } from '@subramanyarao11/flagsmith-experiments-rn';
+import { registerBackgroundDelivery } from '@subramanyarao11/flagsmith-experiments-rn/background';
 import { FLAG_NAME, GROUND_TRUTH_EVENT, type AppConfig } from './config';
 
 export type Variant = 'stock' | 'durable';
@@ -88,6 +89,7 @@ export async function startSession(config: AppConfig): Promise<Session> {
   if (durable) {
     // Deliver as soon as the network returns, not only on the next launch.
     cleanups.push(durable.attach(flagsmith, { netInfo: NetInfo }));
+    registerBackgroundDelivery(durable).catch(() => undefined);
   }
 
   return {

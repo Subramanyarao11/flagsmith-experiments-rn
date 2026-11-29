@@ -7,7 +7,8 @@
 #   --event NAME  also check that the code sends this event (repeatable)
 # Without <feature>, only the app code is scanned (no server, no credentials).
 # Prints only WARN and FAIL lines, each with its fix, then one SUMMARY line.
-# Exits 1 when a check fails.
+# Exits 0 once the checks have run (the SUMMARY line carries the verdict) and
+# 1 only when they could not run.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
@@ -43,7 +44,7 @@ x=$(fs api "$EB/experiments/$xid/") || die "cannot read experiment $xid"
 status=$(printf '%s' "$x" | jq -r .status)
 case "$status" in
   running) pass "experiment $xid running" ;;
-  created) fail experiment "$xid is created but not started, so nobody is enrolled" "flagsmith api $EB/experiments/$xid/start/ -X POST (after approval)" ;;
+  created) fail experiment "$xid is created but not started, so nobody is enrolled" "flagsmith api $EB_SHOWN/experiments/$xid/start/ -X POST (after approval)" ;;
   *) warn experiment "$xid is $status; no new exposures are recorded" ;;
 esac
 
@@ -99,7 +100,11 @@ for mid in $(printf '%s' "$x" | jq -r '.metrics[].metric'); do
   fi
 done
 
-if [ "$refresh" = yes ]; then
+# Without a warehouse there is nothing to recompute, and the wait below would
+# only time out.
+if [ "$refresh" = yes ] && [ -z "$wh" ]; then
+  facts="$facts${facts:+; }refresh skipped (no warehouse)"
+elif [ "$refresh" = yes ]; then
   fs api "$EB/experiments/$xid/exposures/refresh/" -X POST >/dev/null || warn refresh "refused (limit: about once per 5 minutes); using the last computed numbers"
   fs api "$EB/experiments/$xid/results/refresh/" -X POST >/dev/null || true
   i=0
@@ -111,7 +116,9 @@ if [ "$refresh" = yes ]; then
   done
 fi
 expo=$(exposures_of "$xid") || expo=""
-if [ -z "$expo" ]; then
+if [ -z "$expo" ] && [ -z "$wh" ]; then
+  : # the warehouse FAIL above explains it
+elif [ -z "$expo" ]; then
   warn exposures "not computed yet" "rerun with --refresh"
 else
   split=$(split_of "$x")
@@ -236,4 +243,3 @@ $v"; else unresolved="$unresolved${unresolved:+,}$id"; fi
 fi
 
 printf 'SUMMARY %s fail, %s warn, %s pass%s\n' "$fails" "$warns" "$passes" "${facts:+: $facts}"
-[ "$fails" -eq 0 ] || exit 1

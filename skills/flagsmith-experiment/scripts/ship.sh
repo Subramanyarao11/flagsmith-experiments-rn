@@ -89,6 +89,6 @@ if [ "$cur" = "true|$value|$zero" ]; then
   printf 'OK     environment default already serves "%s" to everyone else\n' "$value"
 else
   printf 'HUMAN  for everyone outside the experiment, run this yourself (the CLI asks you to confirm):\n'
-  printf '       flagsmith flag update %s -e %s --enable --value "%s" --weight %s\n' "$feature" "$ENV_KEY" "$value" "$zero"
+  printf '       flagsmith flag update %s -e %s --enable --value "%s" --weight %s\n' "$feature" "$ENV_SHOWN" "$value" "$zero"
 fi
 printf 'NEXT   once the app no longer needs the flag, remove it from the code, then archive it: flagsmith feature update %s --archive\n' "$feature"

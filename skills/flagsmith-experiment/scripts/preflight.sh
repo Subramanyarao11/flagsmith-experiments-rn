@@ -2,7 +2,8 @@
 # Read-only checks before setting up a Flagsmith experiment.
 # Usage: preflight.sh
 # Prints only WARN and FAIL lines, each with its fix, then one SUMMARY line
-# with the resolved context. Exits 1 when any check fails.
+# with the resolved context. Exits 0 once the checks have run (the SUMMARY
+# line carries the verdict) and 1 only when they could not run.
 set -eu
 . "$(dirname "$0")/lib.sh"
 
@@ -59,7 +60,7 @@ if [ -z "$wh" ]; then
   if [ "$saas" = true ]; then
     fix="connect a warehouse for this environment (Flagsmith type) in the dashboard"
   else
-    fix="printf '%s' '{\"warehouse_type\":\"postgres\",\"name\":\"Flagsmith database\",\"config\":{\"source\":\"flagsmith_database\"}}' | flagsmith api $EB/warehouse-connections/ -X POST --input -"
+    fix="printf '%s' '{\"warehouse_type\":\"postgres\",\"name\":\"Flagsmith database\",\"config\":{\"source\":\"flagsmith_database\"}}' | flagsmith api $EB_SHOWN/warehouse-connections/ -X POST --input -"
   fi
   fail warehouse "no connected warehouse in $ENV_NAME, so SDK events are rejected" "$fix"
 else
@@ -78,5 +79,4 @@ else
 fi
 
 printf 'SUMMARY %s fail, %s warn: %s; api=%s project=%s(%s) environment=%s(%s) production=%s\n' \
-  "$fails" "$warns" "$facts" "$API_URL" "$PROJECT_NAME" "$PROJECT_ID" "$ENV_NAME" "$ENV_KEY" "$prod"
-[ "$fails" -eq 0 ] || exit 1
+  "$fails" "$warns" "$facts" "$API_URL" "$PROJECT_NAME" "$PROJECT_ID" "$ENV_NAME" "$ENV_MASKED" "$prod"

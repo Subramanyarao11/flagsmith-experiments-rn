@@ -101,7 +101,7 @@ do_() { # do_ <description> <command...>: prints the step, runs it unless dry-ru
     printf 'DONE   %s\n' "$_d"
   fi
 }
-[ "$dry" = yes ] && printf 'Plan for %s / %s (%s):\n' "$PROJECT_NAME" "$ENV_NAME" "$ENV_KEY"
+[ "$dry" = yes ] && printf 'Plan for %s / %s (%s):\n' "$PROJECT_NAME" "$ENV_NAME" "$ENV_MASKED"
 is_production "$ENV_NAME" && printf 'WARN   %s looks like production\n' "$ENV_NAME"
 
 # 1. Flag
@@ -219,5 +219,5 @@ elif [ "$start" = no ] && [ "$xstatus" = created ] && [ "$dry" = yes ]; then
 fi
 
 if [ "$dry" = no ]; then
-  printf 'RESULT experiment=%s status=%s feature=%s metric_event=%s environment=%s\n' "$xid" "$xstatus" "$feature" "$event" "$ENV_KEY"
+  printf 'RESULT experiment=%s status=%s feature=%s metric_event=%s environment=%s\n' "$xid" "$xstatus" "$feature" "$event" "$ENV_NAME"
 fi

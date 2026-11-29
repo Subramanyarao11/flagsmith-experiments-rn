@@ -2,6 +2,8 @@
 
 Reliable Flagsmith experiments on mobile. A React Native package that stops experiment events from being lost when people close the app, an Agent Skill that runs a whole experiment with the Flagsmith CLI, and a self-hosted starter to try both. Community project, not affiliated with Flagsmith.
 
+**Demo video (2:34):** [youtu.be/55J6FU67Vf4](https://youtu.be/55J6FU67Vf4)
+
 **Try it:** the [live shop](https://flagsmith-experiments-rn.onrender.com) runs the experiment below against a self-hosted Flagsmith. Buy something, then close the tab.
 
 ## The problem

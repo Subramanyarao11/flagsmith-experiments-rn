@@ -27,6 +27,9 @@ on:
       truth:
         description: Ground-truth metric for the delivery check (empty to skip)
         default: purchase_confirmed
+      environment:
+        description: Client-side environment key to review instead of the FLAGSMITH_ENVIRONMENT variable (same project)
+        default: ''
 
 permissions: {}
 
@@ -65,9 +68,10 @@ jobs:
         env:
           FLAGSMITH_API_URL: ${{ vars.FLAGSMITH_API_URL }}
           FLAGSMITH_PROJECT: ${{ vars.FLAGSMITH_PROJECT }}
-          FLAGSMITH_ENVIRONMENT: ${{ vars.FLAGSMITH_ENVIRONMENT }}
+          FLAGSMITH_ENVIRONMENT: ${{ inputs.environment || vars.FLAGSMITH_ENVIRONMENT }}
           KEY: ${{ secrets.FLAGSMITH_API_KEY }}
         run: |
+          printf '%s' "$FLAGSMITH_ENVIRONMENT" | grep -Eq '^[A-Za-z0-9_-]{8,64}$' || { echo "::error::invalid environment key"; exit 1; }
           eval "export $(sh .github/experiment-agent/key-var.sh "$FLAGSMITH_API_URL")=\"\$KEY\""
           s=skills/flagsmith-experiment/scripts
           mkdir agent-out
@@ -96,8 +100,13 @@ jobs:
         id: post
         env:
           GH_TOKEN: ${{ github.token }}
+          OTHER_ENV: ${{ inputs.environment }}
         run: |
           title="Experiment agent: $FEATURE"
+          if [ -n "$OTHER_ENV" ]; then
+            name=$(sed -n 's/.* environment=\([A-Za-z0-9 _-]*\)(.*/\1/p' agent-out/preflight.txt | head -1)
+            title="$title (${name:-other environment})"
+          fi
           gh label create experiment-agent --color 5319e7 --description "Daily experiment reviews" 2>/dev/null || true
           n=$(gh issue list --label experiment-agent --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -z "$n" ]; then
@@ -144,7 +153,7 @@ jobs:
         env:
           FLAGSMITH_API_URL: ${{ vars.FLAGSMITH_API_URL }}
           FLAGSMITH_PROJECT: ${{ vars.FLAGSMITH_PROJECT }}
-          FLAGSMITH_ENVIRONMENT: ${{ vars.FLAGSMITH_ENVIRONMENT }}
+          FLAGSMITH_ENVIRONMENT: ${{ inputs.environment || vars.FLAGSMITH_ENVIRONMENT }}
           CONFIRM_PRODUCTION: ${{ vars.FLAGSMITH_CONFIRM_PRODUCTION }}
           KEY: ${{ secrets.FLAGSMITH_API_KEY }}
           WINNER: ${{ needs.observe.outputs.winner }}

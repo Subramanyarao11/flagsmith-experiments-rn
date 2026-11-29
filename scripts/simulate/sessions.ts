@@ -54,6 +54,9 @@ const EVENTS_API = `${BASE}/api/`;
 const SHOPPERS = Number(flag('shoppers', '200'));
 const CONCURRENCY = Number(flag('concurrency', '25'));
 const BUY_RATE = Number(flag('buy-rate', '0.6'));
+// A real difference in behaviour, for exercising a ship decision. Defaults to
+// the same rate, so variants differ only in how events are delivered.
+const DURABLE_BUY_RATE = Number(flag('durable-buy-rate', String(BUY_RATE)));
 const RELAUNCH_RATE = Number(flag('relaunch-rate', '0.5'));
 // Time between opening the app and buying. Long enough that purchases land
 // at random points in the stock SDK's 10 s flush cycle.
@@ -252,7 +255,8 @@ async function runShopper(index: number) {
   const identifier = `sim_${RUN_ID}_${index}`;
   const random = shopperRandom(index);
   const exit = pickExit(random);
-  const buys = random() < BUY_RATE;
+  // Drawn here, compared once the variant is known, so seeded runs repeat.
+  const buyRoll = random();
   const browseMs = between(random, BROWSE_MIN_S * 1000, BROWSE_MAX_S * 1000);
   const device = new Device();
 
@@ -268,6 +272,7 @@ async function runShopper(index: number) {
   const variant: Variant =
     probe.getValue('event_delivery') === 'durable' ? 'durable' : 'stock';
   await probe.close(0);
+  const buys = buyRoll < (variant === 'durable' ? DURABLE_BUY_RATE : BUY_RATE);
   shopperInfo.set(identifier, { variant, exit });
   byVariant[variant].shoppers += 1;
   tallyFor(variant, exit).shoppers += 1;
@@ -361,7 +366,7 @@ const pct = (part: number, whole: number) =>
 
 async function main() {
   console.log(
-    `Simulating ${SHOPPERS} shoppers against ${BASE} (run ${RUN_ID}, seed ${SEED}, browse ${BROWSE_MIN_S}-${BROWSE_MAX_S} s, buy rate ${BUY_RATE}, relaunch rate ${RELAUNCH_RATE})`
+    `Simulating ${SHOPPERS} shoppers against ${BASE} (run ${RUN_ID}, seed ${SEED}, browse ${BROWSE_MIN_S}-${BROWSE_MAX_S} s, buy rate ${BUY_RATE}${DURABLE_BUY_RATE !== BUY_RATE ? ` (durable ${DURABLE_BUY_RATE})` : ''}, relaunch rate ${RELAUNCH_RATE})`
   );
   let next = 0;
   let failures = 0;

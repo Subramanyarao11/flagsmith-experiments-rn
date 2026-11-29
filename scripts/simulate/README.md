@@ -28,7 +28,7 @@ export FLAGSMITH_ENVIRONMENT_KEY=<client-side key of an environment seeded with 
 yarn simulate --shoppers 400 --concurrency 60 --seed 11
 ```
 
-Options: `--shoppers`, `--concurrency`, `--seed`, `--buy-rate`, `--relaunch-rate`, `--browse-min`, `--browse-max` (seconds), `--mix-stay`, `--mix-swipe`, `--mix-suspend`, `--mix-offline` (weights), `--run-id`, `--json`.
+Options: `--shoppers`, `--concurrency`, `--seed`, `--buy-rate`, `--durable-buy-rate` (defaults to `--buy-rate`; set it higher to simulate a real difference in behaviour, as in the experiment agent's ship demo), `--relaunch-rate`, `--browse-min`, `--browse-max` (seconds), `--mix-stay`, `--mix-swipe`, `--mix-suspend`, `--mix-offline` (weights), `--run-id`, `--json`.
 
 The simulated identities (`sim_<run-id>_<n>`) enter the experiment like real users. Run it against a separate environment, not the one real testers use.
 

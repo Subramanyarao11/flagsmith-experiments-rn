@@ -22,7 +22,8 @@ fs() {
 }
 
 # ctx: resolves PROJECT_ID, PROJECT_NAME, ENV_KEY, ENV_NAME, API_URL, EB (the
-# environment-scoped Admin API path). Dies with a fix when something is unset.
+# environment-scoped Admin API path), and for printed output ENV_SHOWN and
+# EB_SHOWN (see below) and ENV_MASKED. Dies with a fix when something is unset.
 ctx() {
   need flagsmith "Install it: brew install Flagsmith/tap/flagsmith (or curl -fsSL https://get.flagsmith.com | sh)."
   need jq "Install jq: https://jqlang.org/download/"
@@ -39,6 +40,16 @@ ctx() {
   PROJECT_NAME=$(printf '%s' "$_pj" | jq -r .name)
   ENV_NAME=$(fs environment get "$ENV_KEY" --jq .name) || die "Environment $ENV_KEY not found in project $PROJECT_NAME. See: flagsmith environment list"
   EB="api/v1/environments/$ENV_KEY"
+  # Printed commands name the environment by its variable when that holds the
+  # key, so they run as printed and the key stays off the screen; a key from
+  # the CLI's config file is printed as is. Summaries show only a prefix.
+  if [ "${FLAGSMITH_ENVIRONMENT:-}" = "$ENV_KEY" ]; then
+    ENV_SHOWN='$FLAGSMITH_ENVIRONMENT'
+  else
+    ENV_SHOWN=$ENV_KEY
+  fi
+  EB_SHOWN="api/v1/environments/$ENV_SHOWN"
+  ENV_MASKED="$(printf '%s' "$ENV_KEY" | cut -c1-4)…"
 }
 
 # is_production <environment name>: true for names that look like production.

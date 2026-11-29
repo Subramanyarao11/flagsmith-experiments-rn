@@ -17,7 +17,7 @@ Takes an experiment from "I want to test X" to a shipped winner in seven steps (
 - **No write without an approved plan.** Show the `--dry-run` output, wait for a clear yes, then run the same command without `--dry-run`. A changed value means a new plan.
 - **Never pass `--yes`.** Commands that need CLI confirmation go to the user as `HUMAN` lines.
 - **Production:** if preflight prints `WARN production`, continue only after the user types the environment name, then pass `--confirm-production "<name>"`.
-- **Credentials** stay in the environment. Never write, print or put a key in app code.
+- **Credentials** stay in the environment. Never write, print or put a key in app code. In commands you show, name the environment key as `$FLAGSMITH_ENVIRONMENT`, as the scripts do, never by its value.
 - **Be brief.** Quote the script lines in a code block and add one or two plain sentences. No tables, no restating.
 - If this file disagrees with `flagsmith <command> --help`, trust the help.
 

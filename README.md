@@ -313,6 +313,8 @@ Found while building, and handled by the skill or the setup:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
 
+Maintained by [Subramanya Rao](https://subramanya.tech/).
+
 ## License
 
 MIT
